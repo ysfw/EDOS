@@ -1,0 +1,60 @@
+package com.edos.citizen;
+
+import com.edos.citizen.dto.IncidentResponse;
+import com.edos.common.constants.Roles;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.security.access.AccessDeniedException;
+
+import java.sql.ResultSet;
+import java.sql.Timestamp;
+import java.time.Instant;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class IncidentServiceTest {
+
+    private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    private final IncidentService service = new IncidentService(jdbc);
+
+    @Test
+    void mapRowReturnsNullOperatorIdWhenUnassigned() throws Exception {
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getLong("incident_id")).thenReturn(10L);
+        when(rs.getLong("citizen_id")).thenReturn(1L);
+        when(rs.getDouble("lat")).thenReturn(31.2);
+        when(rs.getDouble("lon")).thenReturn(29.9);
+        when(rs.getInt("severity")).thenReturn(3);
+        when(rs.getString("description")).thenReturn("Collision");
+        when(rs.getString("status")).thenReturn("PENDING");
+        when(rs.getTimestamp("created_at")).thenReturn(Timestamp.from(Instant.now()));
+        when(rs.getObject("operator_id", Long.class)).thenReturn(null);
+
+        IncidentResponse res = service.mapRow(rs);
+        assertNull(res.operatorId());
+    }
+
+    @Test
+    void getByIdDeniesUnassignedOperator() {
+        var pending = new IncidentResponse(
+                10L, 1L, 31.2, 29.9, 3, "Collision", "PENDING", Instant.now(), null, null, null, null
+        );
+        when(jdbc.queryForObject(anyString(), any(RowMapper.class), eq(10L))).thenReturn(pending);
+
+        assertThrows(AccessDeniedException.class, () -> service.getById(10L, 99L, Roles.OPERATOR));
+    }
+
+    @Test
+    void getByIdAllowsAssignedOperatorAndAdmin() {
+        var assigned = new IncidentResponse(
+                10L, 1L, 31.2, 29.9, 3, "Collision", "ASSIGNED", Instant.now(), 99L, Instant.now(), null, null
+        );
+        when(jdbc.queryForObject(anyString(), any(RowMapper.class), eq(10L))).thenReturn(assigned);
+
+        assertEquals(10L, service.getById(10L, 99L, Roles.OPERATOR).incidentId());
+        assertEquals(10L, service.getById(10L, 5L, Roles.ADMIN).incidentId());
+    }
+}

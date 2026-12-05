@@ -1,2 +1,6 @@
-
-/.idea
+.env
+.idea/
+target/
+.mvn/
+*.log
+.DS_Store
