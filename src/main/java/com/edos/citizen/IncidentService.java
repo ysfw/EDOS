@@ -1,18 +1,5 @@
 package com.edos.citizen;
 
-import com.edos.citizen.dto.IncidentResponse;
-import com.edos.citizen.dto.ReportIncidentRequest;
-import com.edos.common.constants.ErrorMessages;
-import com.edos.common.constants.IncidentConstants;
-import com.edos.common.constants.Roles;
-import lombok.RequiredArgsConstructor;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.stereotype.Service;
-
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -21,6 +8,21 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
+
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+
+import com.edos.citizen.dto.IncidentResponse;
+import com.edos.citizen.dto.ReportIncidentRequest;
+import com.edos.common.constants.ErrorMessages;
+import com.edos.common.constants.IncidentConstants;
+import com.edos.common.constants.Roles;
+
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -95,6 +97,30 @@ public class IncidentService {
                 (rs, rowNum) -> mapRow(rs),
                 citizenId,
                 IncidentConstants.DEFAULT_LIST_LIMIT
+        );
+    }
+
+    public List<IncidentResponse> listAll(String status, Integer limit) {
+        String normalized = status == null || status.isBlank() ? null : status.trim().toUpperCase();
+        if (normalized != null && !IncidentConstants.INCIDENT_STATUSES.contains(normalized)) {
+            throw new IllegalArgumentException(ErrorMessages.INVALID_INCIDENT_STATUS);
+        }
+        int effectiveLimit = limit == null
+                ? IncidentConstants.ADMIN_DEFAULT_LIMIT
+                : Math.max(1, Math.min(limit, IncidentConstants.ADMIN_MAX_LIMIT));
+ 
+        if (normalized == null) {
+            return jdbc.query(
+                    SELECT_INCIDENT_SQL + " ORDER BY i.created_at DESC LIMIT ?",
+                    (rs, rowNum) -> mapRow(rs),
+                    effectiveLimit
+            );
+        }
+        return jdbc.query(
+                SELECT_INCIDENT_SQL + " WHERE i.status = ? ORDER BY i.created_at DESC LIMIT ?",
+                (rs, rowNum) -> mapRow(rs),
+                normalized,
+                effectiveLimit
         );
     }
 

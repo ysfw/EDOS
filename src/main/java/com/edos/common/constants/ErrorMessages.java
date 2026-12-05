@@ -11,6 +11,8 @@ public final class ErrorMessages {
     public static final String INVALID_COORDINATES = "Coordinates must be finite numbers";
     public static final String MALFORMED_REQUEST = "Malformed request body or parameter";
     public static final String INTERNAL_ERROR = "Internal server error";
+    public static final String INVALID_INCIDENT_STATUS = "status must be one of PENDING, ASSIGNED, ARRIVED, RESOLVED";
+    public static final String INVALID_DUTY_STATUS = "status must be one of OFF_DUTY, AVAILABLE, ON_MISSION";
 
     private ErrorMessages() {}
 }

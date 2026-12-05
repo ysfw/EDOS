@@ -1,9 +1,7 @@
 package com.edos.security;
 
-import com.edos.common.constants.ApiRoutes;
-import com.edos.common.constants.Roles;
-import com.edos.common.constants.SecurityConstants;
-import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -17,7 +15,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-import java.io.IOException;
+import com.edos.common.constants.ApiRoutes;
+import com.edos.common.constants.Roles;
+import com.edos.common.constants.SecurityConstants;
+
+import jakarta.servlet.http.HttpServletResponse;
 
 @Configuration
 public class SecurityConfig {
@@ -33,6 +35,7 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(SecurityConstants.PUBLIC_ENDPOINTS).permitAll()
+                        .requestMatchers(ApiRoutes.ADMIN_ALL).hasRole(Roles.ADMIN)
                         .requestMatchers(HttpMethod.POST, ApiRoutes.INCIDENTS_BASE).hasRole(Roles.CITIZEN)
                         .requestMatchers(HttpMethod.GET, ApiRoutes.INCIDENTS_MINE).hasRole(Roles.CITIZEN)
                         .anyRequest().authenticated()
