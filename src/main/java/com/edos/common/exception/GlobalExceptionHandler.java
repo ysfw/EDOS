@@ -7,6 +7,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -14,6 +15,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import java.sql.SQLException;
+import java.util.Locale;
 import java.util.NoSuchElementException;
 
 @Slf4j
@@ -59,10 +62,41 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, ErrorMessages.RESOURCE_EXISTS);
     }
 
+    @ExceptionHandler(UncategorizedSQLException.class)
+    public ResponseEntity<ErrorResponse> handleDatabaseSignal(UncategorizedSQLException ex) {
+        SQLException sqlEx = ex.getSQLException();
+        if (sqlEx != null && "45000".equals(sqlEx.getSQLState())) {
+            String message = sqlEx.getMessage();
+            return build(mapSignalStatus(message), message);
+        }
+        log.error("Unhandled database exception", ex);
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, ErrorMessages.INTERNAL_ERROR);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
         log.error("Unhandled exception", ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, ErrorMessages.INTERNAL_ERROR);
+    }
+
+    private HttpStatus mapSignalStatus(String message) {
+        if (message == null || message.isBlank()) {
+            return HttpStatus.BAD_REQUEST;
+        }
+        String lower = message.toLowerCase(Locale.ROOT);
+        if (lower.contains("not found")) {
+            return HttpStatus.NOT_FOUND;
+        }
+        if (lower.contains("does not belong")) {
+            return HttpStatus.FORBIDDEN;
+        }
+        if (lower.contains("cannot be null")
+                || lower.contains("cannot be empty")
+                || lower.contains("must be between")
+                || lower.contains("role must be")) {
+            return HttpStatus.BAD_REQUEST;
+        }
+        return HttpStatus.CONFLICT;
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String message) {

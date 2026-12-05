@@ -1,4 +1,4 @@
--- Migration 002: Pseudo-real seed data (Alexandria, Egypt)
+-- Migration 004: Pseudo-real seed data (Alexandria, Egypt)
 
 SET @prev_cte_depth = @@SESSION.cte_max_recursion_depth;
 SET SESSION cte_max_recursion_depth = 25000;
@@ -222,8 +222,10 @@ SELECT
         ELSE 'RESOLVED'
     END AS status,
     CASE
-        -- Active / pending incidents are recent (last 2 hours)
-        WHEN s.n <= 400 THEN TIMESTAMPADD(SECOND, -FLOOR(RAND(s.n * 29) * 7200) - 600, NOW(3))
+        -- Pending incidents are recent (last 2 hours)
+        WHEN s.n <= 300 THEN TIMESTAMPADD(SECOND, -FLOOR(RAND(s.n * 29) * 7200) - 600, NOW(3))
+        -- Active assigned/arrived incidents are >= 30 min old so assigned_at + arrived_at stay <= NOW(3)
+        WHEN s.n <= 400 THEN TIMESTAMPADD(SECOND, -FLOOR(RAND(s.n * 29) * 7200) - 1800, NOW(3))
         -- Resolved incidents spread over the past 180 days (leaving >= 3 hours before NOW)
         ELSE TIMESTAMPADD(SECOND, -FLOOR(RAND(s.n * 29) * 15541200) - 10800, NOW(3))
     END AS created_at
