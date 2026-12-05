@@ -1,6 +1,7 @@
 package com.edos.citizen;
 
 import com.edos.citizen.dto.IncidentResponse;
+import com.edos.common.DispatchService;
 import com.edos.common.constants.Roles;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,7 +19,8 @@ import static org.mockito.Mockito.*;
 class IncidentServiceTest {
 
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    private final IncidentService service = new IncidentService(jdbc);
+    private final DispatchService dispatchService = mock(DispatchService.class);
+    private final IncidentService service = new IncidentService(jdbc, dispatchService);
 
     @Test
     void mapRowReturnsNullOperatorIdWhenUnassigned() throws Exception {

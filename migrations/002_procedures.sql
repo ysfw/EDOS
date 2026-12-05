@@ -233,6 +233,7 @@ BEGIN
     DECLARE v_distance_m    DOUBLE;
     DECLARE v_assignment_id BIGINT UNSIGNED;
     DECLARE v_attempts      INT DEFAULT 0;
+    DECLARE v_offset        INT DEFAULT 0;
     DECLARE v_not_found     TINYINT(1) DEFAULT 0;
 
     DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_not_found = 1;
@@ -261,7 +262,8 @@ BEGIN
         SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
         START TRANSACTION;
 
-        -- Step 1: Claim the highest effective-priority PENDING incident (single-row PK lock)
+        -- Step 1: Claim a high-priority PENDING incident (non-locking sort + single-row PK SKIP LOCKED)
+        SET v_offset = 0;
         incident_loop: LOOP
             SET v_attempts = v_attempts + 1;
             IF v_attempts > 200 THEN
@@ -281,9 +283,13 @@ BEGIN
                       + (TIMESTAMPDIFF(MICROSECOND, created_at, v_now) / 60000000.0) * 10.0 DESC,
                       created_at ASC,
                       incident_id ASC
-             LIMIT 1;
+             LIMIT v_offset, 1;
 
             IF v_not_found = 1 OR v_cand_inc_id IS NULL THEN
+                IF v_offset > 0 THEN
+                    SET v_offset = 0;
+                    ITERATE incident_loop;
+                END IF;
                 ROLLBACK;
                 LEAVE dispatch_block;
             END IF;
@@ -297,15 +303,17 @@ BEGIN
               FROM incidents
              WHERE incident_id = v_cand_inc_id
                AND status = 'PENDING'
-               FOR UPDATE;
+               FOR UPDATE SKIP LOCKED;
 
             IF v_not_found = 0 AND v_incident_id IS NOT NULL THEN
                 LEAVE incident_loop;
             END IF;
+            SET v_offset = v_offset + 1;
         END LOOP incident_loop;
 
-        -- Step 2: Claim the nearest AVAILABLE operator (single-row PK lock)
+        -- Step 2: Claim a nearest AVAILABLE operator (non-locking sort + single-row PK SKIP LOCKED)
         SET v_attempts = 0;
+        SET v_offset   = 0;
 
         operator_loop: LOOP
             SET v_attempts = v_attempts + 1;
@@ -327,10 +335,13 @@ BEGIN
              WHERE o.duty_status = 'AVAILABLE'
              ORDER BY dist_m ASC,
                       o.operator_id ASC
-             LIMIT 1;
+             LIMIT v_offset, 1;
 
             IF v_not_found = 1 OR v_cand_op_id IS NULL THEN
-                -- No available operator left; release incident lock cleanly
+                IF v_offset > 0 THEN
+                    SET v_offset = 0;
+                    ITERATE operator_loop;
+                END IF;
                 ROLLBACK;
                 LEAVE dispatch_block;
             END IF;
@@ -343,11 +354,12 @@ BEGIN
               FROM operators
              WHERE operator_id = v_cand_op_id
                AND duty_status = 'AVAILABLE'
-               FOR UPDATE;
+               FOR UPDATE SKIP LOCKED;
 
             IF v_not_found = 0 AND v_operator_id IS NOT NULL THEN
                 LEAVE operator_loop;
             END IF;
+            SET v_offset = v_offset + 1;
         END LOOP operator_loop;
 
         -- Step 3: Atomically create assignment and sync states
