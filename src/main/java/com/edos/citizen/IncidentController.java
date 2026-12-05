@@ -4,7 +4,7 @@ import com.edos.citizen.dto.IncidentResponse;
 import com.edos.citizen.dto.ReportIncidentRequest;
 import com.edos.common.constants.ApiRoutes;
 import com.edos.common.constants.SecurityConstants;
-import com.edos.security.JwtService;
+import com.edos.security.AuthUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -34,7 +34,7 @@ public class IncidentController {
     @ApiResponse(responseCode = "401", description = "Missing or invalid JWT")
     @ApiResponse(responseCode = "403", description = "Caller is not a CITIZEN")
     public IncidentResponse report(
-            @AuthenticationPrincipal JwtService.AuthUser user,
+            @AuthenticationPrincipal AuthUser user,
             @Valid @RequestBody ReportIncidentRequest request
     ) {
         return incidentService.report(user.userId(), request);
@@ -44,7 +44,7 @@ public class IncidentController {
     @Operation(summary = "List incidents reported by the authenticated citizen (CITIZEN only)")
     @ApiResponse(responseCode = "200", description = "List of citizen incidents")
     @ApiResponse(responseCode = "401", description = "Missing or invalid JWT")
-    public List<IncidentResponse> mine(@AuthenticationPrincipal JwtService.AuthUser user) {
+    public List<IncidentResponse> mine(@AuthenticationPrincipal AuthUser user) {
         return incidentService.listForCitizen(user.userId());
     }
 
@@ -55,7 +55,7 @@ public class IncidentController {
     @ApiResponse(responseCode = "404", description = "Incident not found")
     public IncidentResponse getById(
             @PathVariable long id,
-            @AuthenticationPrincipal JwtService.AuthUser user
+            @AuthenticationPrincipal AuthUser user
     ) {
         return incidentService.getById(id, user.userId(), user.role());
     }

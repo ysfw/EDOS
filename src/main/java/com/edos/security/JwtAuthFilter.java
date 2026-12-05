@@ -33,7 +33,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.startsWith(SecurityConstants.BEARER_PREFIX)) {
             try {
-                JwtService.AuthUser user = jwtService.verify(header.substring(SecurityConstants.BEARER_PREFIX.length()));
+                AuthUser user = jwtService.verify(header.substring(SecurityConstants.BEARER_PREFIX.length()));
                 var auth = new UsernamePasswordAuthenticationToken(
                         user,
                         null,
