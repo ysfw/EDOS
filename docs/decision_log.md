@@ -289,35 +289,6 @@ Chose Option 2. Deferring shift-interval tracking keeps Phase 1 lean while leavi
 ### Owner
 Abdelrahman Mohamed
 
-## D11
-
-* Date: 5-12-2026
-* Decision: Order database scripts in `migrations/` as `001_initial_schema.sql`, `002_procedures.sql`, `003_triggers.sql`, `004_seed_data.sql`.
-
-### Context
-The team needed a convention separating SQL definitions from Spring Java code in `src/main/java` so seed data is validated by active procedures and triggers.
-
-### Options considered
-
-Option 1: Put all SQL in one file or run seed data before procedures and triggers
-* Pros: Fewer files to execute.
-* Cons: Harder to review in Git; running seed data before triggers and procedures skips state checks and duplicates `users` + subtype `INSERT` logic.
-
-Option 2: Numbered scripts in `migrations/` (Schema -> Procedures -> Triggers -> Seed)
-* Pros: Modular files, `004_seed_data.sql` loads after procedures and triggers are in place, triggers validate seed data on load, and the naming adapts directly to Flyway (`src/main/resources/db/migration/`) if needed later.
-* Cons: Must be run in numeric order.
-
-### Choice and reason
-Chose Option 2. Numbered migration files keep database definitions modular, reviewable, and separate from Java source code.
-
-### AI input
-* Suggestion: Place procedures (`002`) and triggers (`003`) in `migrations/` between `001_initial_schema.sql` and `004_seed_data.sql`, keeping `src/main/java` for `JdbcTemplate` calls.
-* Team's response: Accepted
-* Reason: Keeps the repository layout organized and lets seed data run with constraints and triggers active.
-
-### Owner
-Ali Amr
-
 ## D12
 
 * Date: 5-12-2026
