@@ -289,36 +289,7 @@ Chose Option 2. Deferring shift-interval tracking keeps Phase 1 lean while leavi
 ### Owner
 Abdelrahman Mohamed
 
-## D12
-
-* Date: 5-12-2026
-* Decision: Use the linear aging formula $P_{\text{eff}} = (\text{severity} \times 10) + (\text{minutes\_waiting} \times 10)$ with deterministic tie-breakers (`created_at ASC, incident_id ASC` and `operator_id ASC`).
-
-### Context
-Incidents must be ordered by severity while aging over time so low-severity incidents do not starve during Phase 2's 5-minute backlog (draining over 7 to 8 minutes). Effective priority changes continuously and cannot be stored as a static column.
-
-### Options considered
-
-Option 1: Stored priority column updated by a cron job
-* Pros: Can be indexed directly.
-* Cons: Goes stale between runs and adds background write load on `incidents`.
-
-Option 2: Derived linear formula ($W_s = 10$, $R_a = 10\text{ pts/min}$) computed at dispatch time
-* Pros: Exact to microsecond precision (`TIMESTAMPDIFF(MICROSECOND, created_at, v_now) / 60000000.0`); a severity-1 incident gains one severity tier per minute and overtakes a new severity-5 incident after 4 minutes (observable within the 5-minute load window); deterministic tie-breakers handle equidistant Phase 2 video edge cases.
-* Cons: Sorts active `PENDING` incidents at dispatch time.
-
-### Choice and reason
-Chose Option 2. Dynamic calculation avoids stale priorities and extra writes, and the 1-tier-per-minute aging rate fits the compressed Phase 2 simulation timeline.
-
-### AI input
-* Suggestion: Keep `eff_priority` derived, tune $W_s = 10$ and $R_a = 10\text{ pts/min}$ for the 5 to 8 minute simulation window, and add deterministic FIFO and `operator_id` tie-breakers.
-* Team's response: Accepted
-* Reason: Prevents starvation within the load-test window and makes equidistant edge cases deterministic.
-
-### Owner
-Eyad Amr
-
-## D13
+## D11
 
 * Date: 5-12-2026
 * Decision: In `sp_dispatch_next`, use `SET TRANSACTION ISOLATION LEVEL READ COMMITTED` with a non-locking `LIMIT v_offset, 1` candidate `SELECT` followed by a single-row primary-key `FOR UPDATE SKIP LOCKED` loop (locking `incidents` then `operators`).
@@ -347,7 +318,7 @@ Chose Option 2. It avoids both filesort lock pileups and blocking queues, dispat
 ### Owner
 Hany Ayman
 
-## D14
+## D12
 
 * Date: 5-12-2026
 * Decision: Add three in-memory `BEFORE UPDATE` guard triggers (`trg_incidents_status_guard`, `trg_operators_duty_guard`, `trg_assignments_immutable_guard`) and keep `FOR UPDATE` PK locking in `sp_mark_arrived` and `sp_mark_resolved`.
