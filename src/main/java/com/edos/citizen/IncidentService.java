@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import com.edos.citizen.dto.IncidentResponse;
 import com.edos.citizen.dto.ReportIncidentRequest;
+import com.edos.common.DispatchService;
 import com.edos.common.constants.ErrorMessages;
 import com.edos.common.constants.IncidentConstants;
 import com.edos.common.constants.Roles;
@@ -38,6 +39,7 @@ public class IncidentService {
             """;
 
     private final JdbcTemplate jdbc;
+    private final DispatchService dispatchService;
 
     public IncidentResponse report(long citizenId, ReportIncidentRequest req) {
         if (!Double.isFinite(req.lat()) || !Double.isFinite(req.lon())) {
@@ -64,6 +66,7 @@ public class IncidentService {
         if (key == null) {
             throw new IllegalStateException("Failed to retrieve generated incident_id");
         }
+        dispatchService.dispatchNext();
         return getById(key.longValue(), citizenId, Roles.CITIZEN);
     }
 

@@ -92,8 +92,8 @@ INSERT INTO _seed_incident_templates (id, severity, summary) VALUES
 (11, 5, 'Building facade debris collapse reported; urgent rescue requested'),
 (12, 3, 'Heatstroke / fainting incident at public transit stop');
 
--- Users (10 ADMIN, 300 OPERATOR, 2,000 CITIZEN)
-SET @seed_pw_hash = '$2b$12$KIXQ8v8E9Q6mJ5n1xR2u0O7Z4yH3wL1pC9sT6vB8nM2kQ5dF7gH0e';
+-- Users (10 ADMIN, 300 OPERATOR, 2,000 CITIZEN) -- dev password: Password123!
+SET @seed_pw_hash = '$2b$10$7xh9O/eM3bPd4w4MOe7nO.rK32tqc1oWp7x1Cd3yPUZV/zax.DieG';
 INSERT INTO users (full_name, email, password_hash, role, created_at)
 SELECT
     CONCAT(fn.name, ' ', ln.name),

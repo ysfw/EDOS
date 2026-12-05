@@ -285,11 +285,16 @@ def main() -> int:
     )
     sql_violations = sum(violations.values())
 
-    if errors or in_memory_double_assign or sql_violations > 0:
+    if (
+        errors
+        or in_memory_double_assign
+        or sql_violations > 0
+        or len(dispatched) != expected_dispatches
+    ):
         print("\nRESULT: FAIL")
         return 1
 
-    print("\nRESULT: PASS (zero double assignments, zero invariant violations)")
+    print("\nRESULT: PASS (all expected dispatches matched, zero double assignments, zero invariant violations)")
     return 0
 
 

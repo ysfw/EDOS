@@ -36,6 +36,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(SecurityConstants.PUBLIC_ENDPOINTS).permitAll()
                         .requestMatchers(ApiRoutes.ADMIN_ALL).hasRole(Roles.ADMIN)
+                        .requestMatchers(ApiRoutes.OPERATORS_ALL).hasRole(Roles.OPERATOR)
                         .requestMatchers(HttpMethod.POST, ApiRoutes.INCIDENTS_BASE).hasRole(Roles.CITIZEN)
                         .requestMatchers(HttpMethod.GET, ApiRoutes.INCIDENTS_MINE).hasRole(Roles.CITIZEN)
                         .anyRequest().authenticated()
