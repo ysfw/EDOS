@@ -16,8 +16,6 @@ import java.util.Date;
 @Service
 public class JwtService {
 
-    public record AuthUser(long userId, String email, String role) {}
-
     private final Algorithm algorithm;
     private final long expirationMs;
 

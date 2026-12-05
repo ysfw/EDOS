@@ -64,7 +64,7 @@ The finalized Phase 1 schema consists of **six InnoDB tables**:
 
 * **Dispatch Queue Index:** `incidents (status, created_at)` — Rapidly isolates `PENDING` incidents for priority evaluation.
 * **Available Fleet Index:** `operators (duty_status)` — Filters `AVAILABLE` operators before distance calculation.
-* **Spatial Indexes (`SRID 4326`):** `operator_current_locations (coordinates)` and `incidents (location)` store WGS-84 geographic coordinates (`POINT NOT NULL SRID 4326`) for native `ST_Distance_Sphere()` calculations. *(Implementation note: MySQL 8.0 EPSG:4326 uses `(latitude, longitude)` axis order, which all stored procedures and API layers must enforce consistently.)*
+* **Spatial Indexes (`SRID 4326`):** `operator_current_locations (coordinates)` and `incidents (location)` store WGS-84 geographic coordinates (`POINT NOT NULL SRID 4326`) for native `ST_Distance_Sphere()` calculations. *(Implementation note: MySQL 8.0 EPSG:4326 WKT uses `(latitude, longitude)` axis order in `ST_GeomFromText('POINT(lat lon)', 4326)`, while `ST_SRID(POINT(lng, lat), 4326)` produces the identical internal `(X=lng, Y=lat)` geometry.)*
 * **History & Reporting Indexes:** `assignments (operator_id, assigned_at)` and `incidents (citizen_id)` support operator mission history and citizen incident status lookups.
 * **Explicit Timestamp Updates:** `operator_current_locations.updated_at` uses millisecond precision (`DATETIME(3)`) and is updated explicitly on every upsert rather than via `ON UPDATE CURRENT_TIMESTAMP`, ensuring stationary operators still refresh their heartbeat timestamp.
 
@@ -78,7 +78,7 @@ The system must guarantee two strict invariants even when 50+ dispatch requests 
 
 We enforce this using a **two-layer defense**: hard storage-engine constraints as an unbreakable safety net, paired with pessimistic row-level locking for clean concurrency throughput.
 
-### Layer 1: Hard Database Constraints (The Safety Net)
+### Layer 1: Hard Database Constraints & Lifecycle Triggers (The Safety Net)
 * **Incident Uniqueness:** `UNIQUE KEY uq_assignments_incident (incident_id)` guarantees at the B-Tree index level that an `incident_id` can appear in `assignments` at most once. Any concurrent second insert fails with MySQL error `1062` (Duplicate entry).
 * **Active Operator Uniqueness:** Because MySQL does not support partial unique indexes (`WHERE resolved_at IS NULL`), `assignments` defines a virtual generated column with a `UNIQUE` index:
   ```sql
@@ -89,34 +89,38 @@ We enforce this using a **two-layer defense**: hard storage-engine constraints a
   ```
   * While a mission is active (`resolved_at IS NULL`), `active_operator_id` equals `operator_id`. Any concurrent attempt to assign a second active incident to that operator violates `uq_active_operator` and is rejected by InnoDB.
   * Once resolved (`resolved_at IS NOT NULL`), `active_operator_id` becomes `NULL`. Because InnoDB `UNIQUE` indexes permit unlimited `NULL` values, the operator can immediately take new assignments while retaining full historical records.
+* **Lifecycle & Immutability Triggers (`migrations/003_triggers.sql`):**
+  * `trg_incidents_status_guard` enforces strictly forward transitions (`PENDING -> ASSIGNED -> ARRIVED -> RESOLVED`).
+  * `trg_operators_duty_guard` blocks direct `OFF_DUTY <-> ON_MISSION` jumps.
+  * `trg_assignments_immutable_guard` prevents modifying `incident_id`, `operator_id`, or `assigned_at`, and prevents clearing or overwriting `arrived_at`/`resolved_at` once set.
 
-### Layer 2: Transaction Locking (`FOR UPDATE SKIP LOCKED`)
-Constraints alone prevent corruption, but without locking, 50 concurrent dispatch transactions would all select the same top-priority incident and nearest operator, causing 49 unnecessary rollbacks. Inside the dispatch stored procedure:
-1. Start a transaction (`START TRANSACTION`).
-2. Select and lock the highest-priority `PENDING` incident using `SELECT ... FROM incidents WHERE status = 'PENDING' ORDER BY eff_priority DESC, created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED`.
-3. Select and lock the nearest `AVAILABLE` operator (joining `operator_current_locations` via `INNER JOIN` so operators without a GPS ping are never dispatched) using `ORDER BY ST_Distance_Sphere(...) ASC LIMIT 1 FOR UPDATE SKIP LOCKED`.
-4. Atomically `INSERT` into `assignments`, update `incidents.status = 'ASSIGNED'`, and update `operators.duty_status = 'ON_MISSION'`.
-5. `COMMIT`.
+### Layer 2: Transaction Locking (`READ COMMITTED` + Single-Row PK `FOR UPDATE`)
+Constraints alone prevent corruption, but without locking, 50 concurrent dispatch transactions would all select the same top-priority incident and nearest operator, causing 49 unnecessary rollbacks. Because InnoDB locks every scanned row before filesorting an `ORDER BY <expression> LIMIT 1 FOR UPDATE SKIP LOCKED` query (which would lock the entire `PENDING` queue), `sp_dispatch_next()` in `migrations/002_procedures.sql` uses a two-step single-row PK claim loop under `READ COMMITTED`:
+1. Fast-exit cleanly (returning an empty result set) if no `PENDING` incident or located `AVAILABLE` operator exists.
+2. Start a `READ COMMITTED` transaction (`SET TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION;`).
+3. **Claim Incident:** Rank `PENDING` incidents via a non-locking `SELECT ... ORDER BY eff_priority DESC, created_at ASC, incident_id ASC LIMIT 1`, then lock only that single PK row with `WHERE incident_id = ? AND status = 'PENDING' FOR UPDATE`. If another worker claimed it first, retry cleanly under `READ COMMITTED`.
+4. **Claim Operator:** Rank located `AVAILABLE` operators (`INNER JOIN operator_current_locations`) via a non-locking `ORDER BY ST_Distance_Sphere(...) ASC, operator_id ASC LIMIT 1`, then lock only that single PK row with `WHERE operator_id = ? AND duty_status = 'AVAILABLE' FOR UPDATE`, retrying if claimed concurrently.
+5. Atomically `INSERT` into `assignments`, update `incidents.status = 'ASSIGNED'`, and update `operators.duty_status = 'ON_MISSION'`, then `COMMIT`.
 
-Using `SKIP LOCKED` allows concurrent dispatch workers to claim distinct incident/operator pairs in parallel without blocking each other or deadlocking.
+Always acquiring `incidents` before `operators` guarantees a strict lock order with zero deadlocks and single-row lock scope.
 
 ---
 
-## 6. Effective Priority Aging Formula (Proposed Baseline)
+## 6. Effective Priority Aging Formula
 
-To ensure urgent emergencies are dispatched first while preventing low-severity incidents from starving during Phase 2's 5-minute backlog, every `PENDING` incident is ranked by a derived **effective priority** score:
+To ensure urgent emergencies are dispatched first while preventing low-severity incidents from starving under backlog, every `PENDING` incident is ranked in `sp_dispatch_next()` by a derived **effective priority** score:
 
 $$P_{\text{eff}} = (W_s \times \text{severity}) + \left(R_a \times \frac{\text{waiting\_seconds}}{60}\right)$$
 
-**Recommended Initial Parameters (Tunable):**
-* **Severity Weight ($W_s$):** $20$ (base scores range from $20$ for severity 1 to $100$ for severity 5).
-* **Aging Rate ($R_a$):** $15\text{ points per minute}$ ($0.25\text{ points per second}$).
+**Implemented Parameters (`migrations/002_procedures.sql`, Tunable):**
+* **Severity Weight ($W_s$):** $10$ (base scores range from $10$ for severity 1 to $50$ for severity 5).
+* **Aging Rate ($R_a$):** $10\text{ points per minute}$ (one severity tier gained per minute of waiting).
 
 ### Justification Under Simulation Dynamics
-* **Immediate Urgency:** A newly reported severity 5 incident ($P_{\text{eff}} = 100$) always outranks a newly reported severity 1 incident ($P_{\text{eff}} = 20$) by an 80-point margin.
-* **Bounded Starvation Under Load:** Each simulated operator resolves an incident in roughly 40 seconds, and the load-test window spans 5 minutes (with backlog draining over ~7–8 minutes). At $R_a = 15\text{ pts/min}$:
-  * A severity 1 incident overtakes a brand-new severity 2 incident after $\frac{20}{15} \approx 1.33\text{ minutes}$.
-  * A severity 1 incident overtakes a brand-new severity 5 incident after $\frac{80}{15} \approx 5.33\text{ minutes}$.
+* **Immediate Urgency:** A newly reported severity 5 incident ($P_{\text{eff}} = 50$) always outranks a newly reported severity 1 incident ($P_{\text{eff}} = 10$) by a 40-point margin.
+* **Bounded Starvation Under Load:** Each simulated operator resolves an incident in roughly 40 seconds, and the load-test window spans 5 minutes (with backlog draining over ~7–8 minutes). At $W_s = 10$ and $R_a = 10\text{ pts/min}$:
+  * A severity 1 incident overtakes a brand-new severity 2 incident after $1.0\text{ minute}$.
+  * A severity 1 incident overtakes a brand-new severity 5 incident after $4.0\text{ minutes}$.
 * **Non-Preemptive Dispatch:** Once an operator is assigned, the mission runs to completion without preemption, preserving the single-active-mission invariant.
 * **Deterministic Tie-Breaking:** Ties in $P_{\text{eff}}$ break by oldest `created_at` (FIFO), then lowest `incident_id`.
 
