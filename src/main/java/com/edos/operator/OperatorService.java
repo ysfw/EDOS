@@ -6,11 +6,16 @@ import com.edos.common.constants.IncidentConstants;
 import com.edos.operator.dto.AssignmentResponse;
 import com.edos.operator.dto.LocationUpdateRequest;
 import com.edos.operator.dto.OperatorDutyResponse;
+import com.edos.realtime.RealtimeEventPublisher;
+import com.edos.realtime.contract.IncidentUpdatedPayload;
+import com.edos.realtime.contract.OperatorStatusChangedPayload;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.NoSuchElementException;
@@ -36,42 +41,29 @@ public class OperatorService {
             FROM assignments a
             JOIN incidents i ON i.incident_id = a.incident_id
             JOIN operators o ON o.operator_id = a.operator_id
-            WHERE a.operator_id = ? AND a.resolved_at IS NULL
+            WHERE a.active_operator_id = ?
             """;
 
     private final JdbcTemplate jdbc;
     private final DispatchService dispatchService;
+    private final RealtimeEventPublisher realtimeEventPublisher;
 
     public OperatorDutyResponse goOnDuty(long operatorId, LocationUpdateRequest req) {
         validateCoordinates(req);
-        jdbc.query("CALL sp_go_on_duty(?, ?, ?)", (rs, rowNum) -> null, operatorId, req.lat(), req.lon());
-        dispatchService.dispatchNext();
-
-        return jdbc.queryForObject(
-                SELECT_DUTY_SQL,
-                (rs, rowNum) -> new OperatorDutyResponse(
-                        rs.getLong("operator_id"),
-                        rs.getString("duty_status"),
-                        rs.getDouble("latitude"),
-                        rs.getDouble("longitude"),
-                        toInstant(rs.getTimestamp("updated_at"))
-                ),
-                operatorId
-        );
+        OperatorDutyResponse duty = jdbc.queryForObject("CALL sp_go_on_duty(?, ?, ?)",
+                (rs, rowNum) -> mapDuty(rs), operatorId, req.lat(), req.lon());
+        realtimeEventPublisher.publishOperatorStatusChanged(new OperatorStatusChangedPayload(
+                duty.operatorId(), "AVAILABLE", duty.latitude(), duty.longitude(), null, duty.updatedAt()));
+        dispatchService.signalDispatch("operator_on_duty");
+        return duty;
     }
 
     public OperatorDutyResponse goOffDuty(long operatorId) {
-        return jdbc.queryForObject(
-                "CALL sp_go_off_duty(?)",
-                (rs, rowNum) -> new OperatorDutyResponse(
-                        rs.getLong("operator_id"),
-                        rs.getString("duty_status"),
-                        null,
-                        null,
-                        null
-                ),
-                operatorId
-        );
+        OffDutyRow duty = jdbc.queryForObject("CALL sp_go_off_duty(?)", (rs, rowNum) -> new OffDutyRow(
+                rs.getLong("operator_id"), rs.getString("duty_status"), toInstant(rs.getTimestamp("updated_at"))
+        ), operatorId);
+        realtimeEventPublisher.publishOperatorOffDuty(duty.operatorId(), duty.updatedAt());
+        return new OperatorDutyResponse(duty.operatorId(), duty.dutyStatus(), null, null, null);
     }
 
     public OperatorDutyResponse updateLocation(long operatorId, LocationUpdateRequest req) {
@@ -83,33 +75,17 @@ public class OperatorService {
                 "updated_at = CURRENT_TIMESTAMP(3)",
                 operatorId, req.lon(), req.lat(), req.lon(), req.lat()
         );
-        return jdbc.queryForObject(
-                SELECT_DUTY_SQL,
-                (rs, rowNum) -> new OperatorDutyResponse(
-                        rs.getLong("operator_id"),
-                        rs.getString("duty_status"),
-                        rs.getDouble("latitude"),
-                        rs.getDouble("longitude"),
-                        toInstant(rs.getTimestamp("updated_at"))
-                ),
-                operatorId
-        );
+        OperatorDutyResponse duty = jdbc.queryForObject(SELECT_DUTY_SQL, (rs, rowNum) -> mapDuty(rs), operatorId);
+        realtimeEventPublisher.publishOperatorLocation(
+                duty.operatorId(), duty.latitude(), duty.longitude(), duty.updatedAt(), duty.dutyStatus());
+        return duty;
     }
 
     public AssignmentResponse getActiveAssignment(long operatorId) {
         try {
             return jdbc.queryForObject(
                     SELECT_ACTIVE_ASSIGNMENT_SQL,
-                    (rs, rowNum) -> new AssignmentResponse(
-                            rs.getLong("assignment_id"),
-                            rs.getLong("incident_id"),
-                            rs.getLong("operator_id"),
-                            rs.getString("incident_status"),
-                            rs.getString("operator_status"),
-                            toInstant(rs.getTimestamp("assigned_at")),
-                            toInstant(rs.getTimestamp("arrived_at")),
-                            toInstant(rs.getTimestamp("resolved_at"))
-                    ),
+                    (rs, rowNum) -> mapAssignment(rs, true),
                     operatorId
             );
         } catch (EmptyResultDataAccessException ex) {
@@ -118,42 +94,47 @@ public class OperatorService {
     }
 
     public AssignmentResponse markArrived(long assignmentId, long operatorId) {
-        return jdbc.queryForObject(
-                "CALL sp_mark_arrived(?, ?)",
-                (rs, rowNum) -> new AssignmentResponse(
-                        rs.getLong("assignment_id"),
-                        rs.getLong("incident_id"),
-                        rs.getLong("operator_id"),
-                        rs.getString("incident_status"),
-                        null,
-                        toInstant(rs.getTimestamp("assigned_at")),
-                        toInstant(rs.getTimestamp("arrived_at")),
-                        null
-                ),
-                assignmentId,
-                operatorId
-        );
+        AssignmentTransition transition = jdbc.queryForObject("CALL sp_mark_arrived(?, ?)",
+                (rs, rowNum) -> mapTransition(rs, false), assignmentId, operatorId);
+        realtimeEventPublisher.publishIncidentUpdated(transition.event());
+        return transition.response();
     }
 
     public AssignmentResponse markResolved(long assignmentId, long operatorId) {
-        AssignmentResponse resolved = jdbc.queryForObject(
-                "CALL sp_mark_resolved(?, ?)",
-                (rs, rowNum) -> new AssignmentResponse(
-                        rs.getLong("assignment_id"),
-                        rs.getLong("incident_id"),
-                        rs.getLong("operator_id"),
-                        rs.getString("incident_status"),
-                        rs.getString("operator_status"),
-                        toInstant(rs.getTimestamp("assigned_at")),
-                        toInstant(rs.getTimestamp("arrived_at")),
-                        toInstant(rs.getTimestamp("resolved_at"))
-                ),
-                assignmentId,
-                operatorId
-        );
-        dispatchService.dispatchNext();
+        AssignmentTransition transition = jdbc.queryForObject("CALL sp_mark_resolved(?, ?)",
+                (rs, rowNum) -> mapTransition(rs, true), assignmentId, operatorId);
+        AssignmentResponse resolved = transition.response();
+        realtimeEventPublisher.publishIncidentUpdated(transition.event());
+        realtimeEventPublisher.publishOperatorStatusChanged(new OperatorStatusChangedPayload(
+                resolved.operatorId(), "AVAILABLE", null, null, null, resolved.resolvedAt()));
+        dispatchService.signalDispatch("assignment_resolved");
         return resolved;
     }
+
+    private OperatorDutyResponse mapDuty(ResultSet rs) throws SQLException {
+        return new OperatorDutyResponse(rs.getLong("operator_id"), rs.getString("duty_status"),
+                rs.getDouble("latitude"), rs.getDouble("longitude"), toInstant(rs.getTimestamp("updated_at")));
+    }
+
+    private AssignmentResponse mapAssignment(ResultSet rs, boolean hasOperatorStatus) throws SQLException {
+        return new AssignmentResponse(rs.getLong("assignment_id"), rs.getLong("incident_id"),
+                rs.getLong("operator_id"), rs.getString("incident_status"),
+                hasOperatorStatus ? rs.getString("operator_status") : null,
+                toInstant(rs.getTimestamp("assigned_at")), toInstant(rs.getTimestamp("arrived_at")),
+                hasOperatorStatus ? toInstant(rs.getTimestamp("resolved_at")) : null);
+    }
+
+    private AssignmentTransition mapTransition(ResultSet rs, boolean resolved) throws SQLException {
+        AssignmentResponse response = mapAssignment(rs, resolved);
+        return new AssignmentTransition(response, new IncidentUpdatedPayload(
+                response.incidentId(), rs.getLong("citizen_id"), resolved ? "RESOLVED" : "ARRIVED",
+                response.operatorId(), response.assignedAt(), response.arrivedAt(), response.resolvedAt(),
+                rs.getDouble("incident_lat"), rs.getDouble("incident_lng"), rs.getInt("severity")));
+    }
+
+    private record OffDutyRow(long operatorId, String dutyStatus, Instant updatedAt) {}
+
+    private record AssignmentTransition(AssignmentResponse response, IncidentUpdatedPayload event) {}
 
     private void validateCoordinates(LocationUpdateRequest req) {
         if (!Double.isFinite(req.lat()) || !Double.isFinite(req.lon())) {

@@ -1,5 +1,6 @@
 package com.edos.admin;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import com.edos.citizen.IncidentService;
 import com.edos.common.exception.GlobalExceptionHandler;
 import com.edos.security.JwtAuthFilter;
@@ -30,6 +31,9 @@ class AdminControllerTest {
 
     @Autowired
     private JwtService jwtService;
+
+    @MockitoBean
+    private MeterRegistry meterRegistry;
 
     @MockitoBean
     private IncidentService incidentService;

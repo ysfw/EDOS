@@ -7,6 +7,7 @@ import json
 import os
 import re
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -93,9 +94,15 @@ def main() -> int:
     ok = [body for code, body in results if code == 201]
     errors = [(code, body) for code, body in results if code != 201]
 
-    assigns_after = int(run_query(db_args, "SELECT COUNT(*) FROM assignments;", skip_column_names=True).strip())
-    new_assignments = assigns_after - assigns_before
     expected_min = min(args.workers, avail_before)
+    deadline = time.monotonic() + 5.0
+    while True:
+        assigns_after = int(run_query(db_args, "SELECT COUNT(*) FROM assignments;", skip_column_names=True).strip())
+        new_assignments = assigns_after - assigns_before
+        remaining = deadline - time.monotonic()
+        if new_assignments >= expected_min or remaining <= 0:
+            break
+        time.sleep(min(0.1, remaining))
 
     verify_sql = VERIFY_SQL_PATH.read_text(encoding="utf-8")
     print(f"201 Created: {len(ok)}/{args.workers} | New DB assignments: {new_assignments} (expected >= {expected_min}) | Errors: {len(errors)}")
