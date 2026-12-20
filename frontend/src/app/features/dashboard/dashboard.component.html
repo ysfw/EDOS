@@ -1,0 +1,46 @@
+<div class="dashboard-shell">
+  <header class="top-bar">
+    <div class="bar-left">
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" />
+        <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+        <path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" stroke-linecap="round" />
+      </svg>
+      <h1>EDOS</h1>
+      <span class="ws-pill" [attr.data-state]="wsState()">
+        <span class="ws-dot" aria-hidden="true"></span>
+        @switch (wsState()) {
+          @case ('connected') { Live }
+          @case ('reconnecting') { Reconnecting }
+          @case ('connecting') { Connecting }
+          @default { Offline }
+        }
+      </span>
+    </div>
+
+    <div class="bar-actions">
+      <button type="button" class="filter-chip" [class.active]="showResolved()" [attr.aria-pressed]="showResolved()" (click)="toggleResolved()">
+        Resolved
+      </button>
+      <button type="button" class="filter-chip" [class.active]="showOffDuty()" [attr.aria-pressed]="showOffDuty()" (click)="toggleOffDuty()">
+        Off-duty
+      </button>
+      <span class="admin-name">{{ adminName }}</span>
+      <button type="button" class="signout-btn" (click)="signOut()">Sign out</button>
+    </div>
+  </header>
+
+  @if (snapshotError()) {
+    <div class="snapshot-alert" role="alert">
+      <span>{{ snapshotError() }}</span>
+      <button type="button" (click)="loadSnapshot()">Reload snapshot</button>
+    </div>
+  }
+
+  <main class="workspace">
+    <section class="map-pane">
+      <app-live-map [showResolved]="showResolved()" [showOffDuty]="showOffDuty()" />
+    </section>
+    <app-stats-panel />
+  </main>
+</div>

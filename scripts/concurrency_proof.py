@@ -170,7 +170,8 @@ def worker_dispatch(
 
 
 def parse_args() -> argparse.Namespace:
-    dotenv = load_dotenv(REPO_ROOT / ".env")
+    env_path = REPO_ROOT / "backend" / ".env"
+    dotenv = load_dotenv(env_path if env_path.exists() else REPO_ROOT / ".env")
     jdbc_url = os.environ.get("DB_URL") or dotenv.get("DB_URL", "jdbc:mysql://127.0.0.1:3306/edos")
     default_host, default_port, default_db = parse_jdbc_url(jdbc_url)
     default_user = os.environ.get("DB_USER") or dotenv.get("DB_USER", "root")

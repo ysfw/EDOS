@@ -3,12 +3,13 @@ A real-time emergency dispatch optimization platform that connects mobile citize
 
 ## Phase 2 server setup
 
-Use Java 21, Maven, and MySQL 8. The Phase 1 `.env` settings still work. For a new configuration, copy `.env.example` to `.env` and fill in the database credentials and JWT secret.
+Use Java 21, Maven, and MySQL 8. The Phase 1 `backend/.env` settings still work. For a new configuration, copy `backend/.env.example` to `backend/.env` and fill in the database credentials and JWT secret.
 
-Before starting the Phase 2 JAR, drain the previous server and re-apply the idempotent stored procedure migration to the existing EDOS schema. Use the host, port, user, and database from `.env` in place of the example values as needed.
+Before starting the Phase 2 JAR, drain the previous server and re-apply the idempotent stored procedure migration to the existing EDOS schema. Use the host, port, user, and database from `backend/.env` in place of the example values as needed.
 
 ```bash
 mysql --protocol=TCP -h localhost -P 3306 -u root -p edos < migrations/002_procedures.sql
+cd backend
 mvn package
 ulimit -n 16384
 java -jar target/edos-server-0.1.0.jar

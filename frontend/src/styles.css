@@ -1,0 +1,115 @@
+:root {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --ink: #0f172a;
+  --ink-secondary: #334155;
+  --ink-muted: #64748b;
+
+  --status-pending: #dc2626;
+  --status-assigned: #d97706;
+  --status-arrived: #2563eb;
+  --status-resolved: #64748b;
+
+  --op-available: #16a34a;
+  --op-mission: #0284c7;
+  --op-off-duty: #94a3b8;
+
+  --accent: #0f172a;
+  --accent-hover: #1e293b;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-ink: #b91c1c;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #cbd5e1;
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 3px;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.leaflet-popup-content {
+  margin: 10px 12px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.edos-marker {
+  background: transparent;
+  border: none;
+}
+
+.edos-operator {
+  transition: transform 0.35s linear;
+}
+
+@keyframes edos-pulse {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.edos-pin-pulse {
+  transform-origin: center;
+  animation: edos-pulse 2s ease-out infinite;
+}
