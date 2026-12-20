@@ -10,5 +10,9 @@ public final class ApiRoutes {
     public static final String OPERATORS_BASE = "/api/operators";
     public static final String OPERATORS_ALL = "/api/operators/**";
 
+    public static final String WS_ENDPOINT = "/ws";
+    public static final String ACTUATOR_HEALTH = "/actuator/health";
+    public static final String ACTUATOR_ALL = "/actuator/**";
+
     private ApiRoutes() {}
 }

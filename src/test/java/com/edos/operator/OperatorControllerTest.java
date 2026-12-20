@@ -1,5 +1,6 @@
 package com.edos.operator;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import com.edos.common.constants.Roles;
 import com.edos.common.exception.GlobalExceptionHandler;
 import com.edos.operator.dto.AssignmentResponse;
@@ -36,6 +37,9 @@ class OperatorControllerTest {
 
     @Autowired
     private JwtService jwtService;
+
+    @MockitoBean
+    private MeterRegistry meterRegistry;
 
     @MockitoBean
     private OperatorService operatorService;

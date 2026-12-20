@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -22,6 +23,9 @@ import com.edos.common.DispatchService;
 import com.edos.common.constants.ErrorMessages;
 import com.edos.common.constants.IncidentConstants;
 import com.edos.common.constants.Roles;
+
+import com.edos.realtime.RealtimeEventPublisher;
+import com.edos.realtime.contract.IncidentCreatedPayload;
 
 import lombok.RequiredArgsConstructor;
 
@@ -40,25 +44,29 @@ public class IncidentService {
 
     private final JdbcTemplate jdbc;
     private final DispatchService dispatchService;
+    private final RealtimeEventPublisher realtimeEventPublisher;
 
     public IncidentResponse report(long citizenId, ReportIncidentRequest req) {
         if (!Double.isFinite(req.lat()) || !Double.isFinite(req.lon())) {
             throw new IllegalArgumentException(ErrorMessages.INVALID_COORDINATES);
         }
 
+        Instant createdAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        String description = req.description().trim();
         KeyHolder keys = new GeneratedKeyHolder();
         // MySQL SRID 4326 expects POINT(lat lon)
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO incidents (citizen_id, location, severity, description) " +
-                    "VALUES (?, ST_GeomFromText(CONCAT('POINT(', ?, ' ', ?, ')'), " + IncidentConstants.SRID_WGS84 + "), ?, ?)",
+                    "INSERT INTO incidents (citizen_id, location, severity, description, created_at) " +
+                    "VALUES (?, ST_GeomFromText(CONCAT('POINT(', ?, ' ', ?, ')'), " + IncidentConstants.SRID_WGS84 + "), ?, ?, ?)",
                     Statement.RETURN_GENERATED_KEYS
             );
             ps.setLong(1, citizenId);
             ps.setDouble(2, req.lat());
             ps.setDouble(3, req.lon());
             ps.setInt(4, req.severity());
-            ps.setString(5, req.description().trim());
+            ps.setString(5, description);
+            ps.setTimestamp(6, Timestamp.from(createdAt));
             return ps;
         }, keys);
 
@@ -66,8 +74,13 @@ public class IncidentService {
         if (key == null) {
             throw new IllegalStateException("Failed to retrieve generated incident_id");
         }
-        dispatchService.dispatchNext();
-        return getById(key.longValue(), citizenId, Roles.CITIZEN);
+        long incidentId = key.longValue();
+        var response = new IncidentResponse(incidentId, citizenId, req.lat(), req.lon(), req.severity(),
+                description, "PENDING", createdAt, null, null, null, null);
+        realtimeEventPublisher.publishIncidentCreated(new IncidentCreatedPayload(
+                incidentId, citizenId, req.lat(), req.lon(), req.severity(), description, "PENDING", createdAt));
+        dispatchService.signalDispatch("incident_report");
+        return response;
     }
 
     public IncidentResponse getById(long incidentId, long requesterId, String requesterRole) {

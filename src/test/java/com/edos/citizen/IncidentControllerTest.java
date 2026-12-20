@@ -1,5 +1,6 @@
 package com.edos.citizen;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import com.edos.citizen.dto.IncidentResponse;
 import com.edos.common.exception.GlobalExceptionHandler;
 import com.edos.security.JwtAuthFilter;
@@ -30,6 +31,9 @@ class IncidentControllerTest {
 
     @Autowired
     private JwtService jwtService;
+
+    @MockitoBean
+    private MeterRegistry meterRegistry;
 
     @MockitoBean
     private IncidentService incidentService;

@@ -168,6 +168,7 @@ CREATE PROCEDURE sp_go_off_duty(
 )
 BEGIN
     DECLARE v_status    ENUM('OFF_DUTY', 'AVAILABLE', 'ON_MISSION');
+    DECLARE v_updated_at DATETIME(3);
     DECLARE v_not_found TINYINT(1) DEFAULT 0;
 
     DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_not_found = 1;
@@ -209,9 +210,10 @@ BEGIN
          WHERE operator_id = p_operator_id;
     END IF;
 
+    SET v_updated_at = CURRENT_TIMESTAMP(3);
     COMMIT;
 
-    SELECT operator_id, duty_status
+    SELECT operator_id, duty_status, v_updated_at AS updated_at
       FROM operators
      WHERE operator_id = p_operator_id;
 END //
@@ -388,7 +390,8 @@ BEGIN
            i.description,
            ST_Latitude(i.location)  AS incident_lat,
            ST_Longitude(i.location) AS incident_lng,
-           ROUND(v_distance_m, 2)   AS dispatch_distance_m
+           ROUND(v_distance_m, 2)   AS dispatch_distance_m,
+           i.citizen_id
       FROM assignments a
       JOIN incidents i
         ON i.incident_id = a.incident_id
@@ -469,7 +472,11 @@ BEGIN
            a.operator_id,
            i.status AS incident_status,
            a.assigned_at,
-           a.arrived_at
+           a.arrived_at,
+           i.citizen_id,
+           i.severity,
+           ST_Latitude(i.location) AS incident_lat,
+           ST_Longitude(i.location) AS incident_lng
       FROM assignments a
       JOIN incidents i
         ON i.incident_id = a.incident_id
@@ -554,7 +561,11 @@ BEGIN
            o.duty_status AS operator_status,
            a.assigned_at,
            a.arrived_at,
-           a.resolved_at
+           a.resolved_at,
+           i.citizen_id,
+           i.severity,
+           ST_Latitude(i.location) AS incident_lat,
+           ST_Longitude(i.location) AS incident_lng
       FROM assignments a
       JOIN incidents i
         ON i.incident_id = a.incident_id
