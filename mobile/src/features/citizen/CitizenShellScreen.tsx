@@ -1,94 +1,280 @@
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BackHandler,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ApiError } from '../../core/api/types';
 import { useAuth } from '../../core/auth/AuthContext';
 import { useRealtime } from '../../core/realtime/RealtimeContext';
-import { WsConnectionStatus } from '../../core/realtime/wsTypes';
+import type { CitizenIncident } from '../../core/state/citizenStore';
 import { BrandHeader } from '../../shared/components/BrandHeader';
-import {
-  colors,
-  incidentStatusColors,
-  operatorStatusColors,
-  radii,
-  spacing,
-} from '../../shared/theme';
+import { getWsStatusDisplay } from '../../shared/components/WsStatusPill';
+import { colors, radii, spacing } from '../../shared/theme';
+import { CitizenFilterTab, filterCitizenIncidents } from './citizenHelpers';
+import { IncidentCard } from './IncidentCard';
+import { IncidentDetailView } from './IncidentDetailView';
+import { ReportIncidentView } from './ReportIncidentView';
 
-const WS_PILL_MAP: Record<WsConnectionStatus, { label: string; color: string }> = {
-  connected: { label: 'Live', color: operatorStatusColors.AVAILABLE },
-  connecting: { label: 'Connecting', color: incidentStatusColors.ASSIGNED },
-  reconnecting: { label: 'Reconnecting', color: incidentStatusColors.ASSIGNED },
-  disconnected: { label: 'Offline', color: operatorStatusColors.OFF_DUTY },
-  superseded: { label: 'Superseded', color: operatorStatusColors.OFF_DUTY },
-};
+type CitizenView =
+  | { name: 'list' }
+  | { name: 'report' }
+  | { name: 'detail'; incidentId: number };
+
+const RECENT_LIMIT_CAP = 100;
 
 export function CitizenShellScreen() {
-  const { session, serverBaseUrl, logout } = useAuth();
-  const { wsStatus, citizenState, citizenIncidents, syncError } = useRealtime();
+  const { session, apiClient, logout } = useAuth();
+  const { wsStatus, reconnectWs, citizenState, citizenIncidents, dispatchCitizen, syncError } =
+    useRealtime();
+
+  const [view, setView] = useState<CitizenView>({ name: 'list' });
+  const [selectedTab, setSelectedTab] = useState<CitizenFilterTab>('active');
   const [signingOut, setSigningOut] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
 
-  const serverHost = serverBaseUrl.replace(/^https?:\/\//, '');
-  const wsPill = WS_PILL_MAP[wsStatus];
+  const mountedRef = useRef(true);
 
-  const handleSignOut = async () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (view.name === 'list') {
+      return;
+    }
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setView({ name: 'list' });
+      return true;
+    });
+    return () => subscription.remove();
+  }, [view.name]);
+
+  const handleSignOut = useCallback(async () => {
     setSigningOut(true);
     try {
       await logout();
     } finally {
-      setSigningOut(false);
+      if (mountedRef.current) {
+        setSigningOut(false);
+      }
     }
-  };
+  }, [logout]);
+
+  const refreshIncidents = useCallback(async () => {
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      const incidents = await apiClient.getMyIncidents();
+      if (!mountedRef.current) return;
+      dispatchCitizen({ type: 'snapshot_loaded', incidents });
+    } catch (error) {
+      if (!mountedRef.current) return;
+      if (error instanceof ApiError && error.kind === 'HTTP' && error.status === 401) {
+        return;
+      }
+      setRefreshError(
+        error instanceof Error ? error.message : 'Unable to refresh incident reports.',
+      );
+    } finally {
+      if (mountedRef.current) {
+        setRefreshing(false);
+      }
+    }
+  }, [apiClient, dispatchCitizen]);
+
+  const activeIncidents = useMemo(
+    () => filterCitizenIncidents(citizenIncidents, 'active'),
+    [citizenIncidents],
+  );
+  const resolvedIncidents = useMemo(
+    () => filterCitizenIncidents(citizenIncidents, 'resolved'),
+    [citizenIncidents],
+  );
+  const filteredIncidents = useMemo(() => {
+    if (selectedTab === 'active') return activeIncidents;
+    if (selectedTab === 'resolved') return resolvedIncidents;
+    return citizenIncidents;
+  }, [activeIncidents, citizenIncidents, resolvedIncidents, selectedTab]);
+
+  const handleOpenDetail = useCallback((incidentId: number) => {
+    setView({ name: 'detail', incidentId });
+  }, []);
+
+  const renderIncidentItem = useCallback(
+    ({ item }: { item: CitizenIncident }) => (
+      <IncidentCard incident={item} onPress={handleOpenDetail} />
+    ),
+    [handleOpenDetail],
+  );
+
+  if (view.name === 'report') {
+    return (
+      <ReportIncidentView
+        onBack={() => setView({ name: 'list' })}
+        onCreated={(incidentId) => setView({ name: 'detail', incidentId })}
+      />
+    );
+  }
+
+  if (view.name === 'detail') {
+    return (
+      <IncidentDetailView
+        incidentId={view.incidentId}
+        onBack={() => setView({ name: 'list' })}
+      />
+    );
+  }
+
+  const wsDisplay = getWsStatusDisplay(wsStatus);
+  const bannerError = refreshError ?? syncError;
+
+  const tabs: ReadonlyArray<{ key: CitizenFilterTab; label: string; count: number }> = [
+    { key: 'active', label: 'Active', count: activeIncidents.length },
+    { key: 'resolved', label: 'Resolved', count: resolvedIncidents.length },
+    { key: 'all', label: 'All', count: citizenIncidents.length },
+  ];
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <BrandHeader
-        statusPill={wsPill}
-        subtitle={session ? `${session.fullName} · ${session.email}` : undefined}
+        statusPill={{ label: wsDisplay.label, color: wsDisplay.dotColor }}
+        subtitle={session?.fullName}
         onSignOut={() => void handleSignOut()}
         signingOut={signingOut}
       />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        {syncError ? (
-          <View style={styles.errorBanner} accessibilityRole="alert">
-            <Text style={styles.errorText}>{syncError}</Text>
-          </View>
-        ) : null}
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Account</Text>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Name</Text>
-            <Text style={styles.rowValue}>{session?.fullName ?? '—'}</Text>
-          </View>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Email</Text>
-            <Text style={styles.rowValue}>{session?.email ?? '—'}</Text>
-          </View>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Role</Text>
-            <View style={styles.roleBadge}>
-              <Text style={styles.roleBadgeText}>CITIZEN</Text>
-            </View>
-          </View>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Server</Text>
-            <Text style={styles.rowValue}>{serverHost}</Text>
-          </View>
+      {bannerError ? (
+        <View style={styles.alertStrip} accessibilityRole="alert">
+          <Text style={styles.alertText}>{bannerError}</Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={refreshing}
+            onPress={() => void refreshIncidents()}
+          >
+            <Text style={styles.retrySyncLink}>Retry sync</Text>
+          </Pressable>
         </View>
+      ) : null}
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Citizen Workspace</Text>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Hydrated incidents</Text>
-            <Text style={styles.rowValue}>
-              {citizenState.hasSyncedSnapshot ? String(citizenIncidents.length) : 'Syncing...'}
-            </Text>
-          </View>
-          <Text style={styles.placeholderText}>
-            Emergency incident reporting and live dispatch status tracking (Slice 3) will mount here.
-          </Text>
+      {wsStatus === 'disconnected' ? (
+        <View style={styles.reconnectStrip}>
+          <Text style={styles.reconnectText}>Live updates paused while offline.</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={reconnectWs}
+            style={({ pressed }) => [
+              styles.reconnectButton,
+              pressed ? styles.reconnectButtonPressed : null,
+            ]}
+          >
+            <Text style={styles.reconnectButtonText}>Reconnect</Text>
+          </Pressable>
         </View>
-      </ScrollView>
+      ) : null}
+
+      <View style={styles.tabsContainer}>
+        <View style={styles.segmentedTabs} accessibilityRole="tablist">
+          {tabs.map((tab) => {
+            const active = selectedTab === tab.key;
+            return (
+              <Pressable
+                key={tab.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => setSelectedTab(tab.key)}
+                style={[styles.tabButton, active ? styles.tabButtonActive : null]}
+              >
+                <Text
+                  style={[
+                    styles.tabLabel,
+                    styles.tabular,
+                    active ? styles.tabLabelActive : null,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.label} ({tab.count})
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <FlatList
+        data={filteredIncidents}
+        keyExtractor={(item) => String(item.incidentId)}
+        renderItem={renderIncidentItem}
+        contentContainerStyle={
+          filteredIncidents.length === 0 ? styles.listEmptyContent : styles.listContent
+        }
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refreshIncidents()}
+            tintColor={colors.ink}
+          />
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyCard}>
+            {!citizenState.hasSyncedSnapshot && citizenIncidents.length === 0 ? (
+              <Text style={styles.emptyBody}>Syncing your incident reports...</Text>
+            ) : selectedTab === 'resolved' ? (
+              <>
+                <Text style={styles.emptyTitle}>No resolved reports yet.</Text>
+                <Text style={styles.emptyBody}>
+                  Completed emergency dispatches will appear here once resolved by a response unit.
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.emptyTitle}>No reports yet</Text>
+                <Text style={styles.emptyBody}>
+                  Report an emergency to dispatch the nearest available response unit and track status live.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setView({ name: 'report' })}
+                  style={({ pressed }) => [
+                    styles.emptyCtaButton,
+                    pressed ? styles.primaryButtonPressed : null,
+                  ]}
+                >
+                  <Text style={styles.emptyCtaText}>Report Emergency</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        }
+        ListFooterComponent={
+          citizenIncidents.length >= RECENT_LIMIT_CAP ? (
+            <Text style={styles.footerNotice}>Showing up to 100 most recent reports.</Text>
+          ) : undefined
+        }
+      />
+
+      <View style={styles.bottomBar}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setView({ name: 'report' })}
+          style={({ pressed }) => [
+            styles.primaryButton,
+            pressed ? styles.primaryButtonPressed : null,
+          ]}
+        >
+          <Text style={styles.primaryButtonText}>Report Emergency</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
@@ -98,69 +284,172 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.lg,
-  },
-  errorBanner: {
-    paddingHorizontal: spacing.md,
+  alertStrip: {
+    paddingHorizontal: spacing.lg,
     paddingVertical: 10,
-    borderRadius: radii.input,
     backgroundColor: colors.dangerBg,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.dangerBorder,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
-  errorText: {
-    fontSize: 13,
+  alertText: {
+    flex: 1,
+    fontSize: 12.5,
     color: colors.dangerInk,
   },
-  card: {
+  retrySyncLink: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: colors.dangerInk,
+    textDecorationLine: 'underline',
+  },
+  reconnectStrip: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 8,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  reconnectText: {
+    flex: 1,
+    fontSize: 12,
+    color: colors.inkMuted,
+  },
+  reconnectButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.chip,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+  },
+  reconnectButtonPressed: {
+    backgroundColor: colors.surfaceMuted,
+  },
+  reconnectButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.ink,
+  },
+  tabsContainer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+  },
+  segmentedTabs: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.chip,
+    padding: 2,
+  },
+  tabButton: {
+    flex: 1,
+    paddingVertical: 7,
+    paddingHorizontal: 6,
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabButtonActive: {
+    backgroundColor: colors.surface,
+  },
+  tabLabel: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: colors.inkMuted,
+  },
+  tabLabelActive: {
+    color: colors.ink,
+    fontWeight: '600',
+  },
+  listContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.lg,
+  },
+  listEmptyContent: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    justifyContent: 'center',
+  },
+  separator: {
+    height: spacing.md,
+  },
+  emptyCard: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radii.card,
-    padding: spacing.lg,
-    gap: spacing.md,
+    padding: spacing.xl,
+    alignItems: 'center',
+    gap: spacing.sm,
   },
-  cardTitle: {
+  emptyTitle: {
     fontSize: 15,
     fontWeight: '600',
-    letterSpacing: -0.2,
     color: colors.ink,
+    textAlign: 'center',
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  rowLabel: {
+  emptyBody: {
     fontSize: 13,
+    lineHeight: 19,
+    color: colors.inkMuted,
+    textAlign: 'center',
+  },
+  emptyCtaButton: {
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 9,
+    borderRadius: radii.button,
+    backgroundColor: colors.accent,
+  },
+  emptyCtaText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.onAccent,
+  },
+  footerNotice: {
+    marginTop: spacing.md,
+    textAlign: 'center',
+    fontSize: 12,
     color: colors.inkMuted,
   },
-  rowValue: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.ink,
-    flexShrink: 1,
-    textAlign: 'right',
+  bottomBar: {
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
   },
-  roleBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceMuted,
-    borderWidth: 1,
-    borderColor: colors.border,
+  primaryButton: {
+    width: '100%',
+    minHeight: 44,
+    borderRadius: radii.button,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: spacing.lg,
   },
-  roleBadgeText: {
-    fontSize: 11,
+  primaryButtonPressed: {
+    backgroundColor: colors.accentHover,
+  },
+  primaryButtonText: {
+    fontSize: 14,
     fontWeight: '600',
-    color: colors.inkSecondary,
+    color: colors.onAccent,
   },
-  placeholderText: {
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.inkSecondary,
+  tabular: {
+    fontVariant: ['tabular-nums'],
   },
 });

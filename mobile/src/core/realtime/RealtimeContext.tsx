@@ -27,6 +27,7 @@ export interface RealtimeContextValue {
   wsStatus: WsConnectionStatus;
   ensureWsConnected: (timeoutMs?: number) => Promise<void>;
   reconnectWs: () => void;
+  syncOperatorState: () => Promise<void>;
   operatorState: OperatorState;
   dispatchOperator: (action: OperatorAction) => void;
   citizenState: CitizenState;
@@ -68,6 +69,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const invalidateSessionRef = useRef(invalidateSession);
   const operatorStateRef = useRef<OperatorState>(operatorState);
   const citizenStateRef = useRef<CitizenState>(citizenState);
+  const operatorSyncInFlightRef = useRef<Promise<void> | null>(null);
 
   bootStateRef.current = bootState;
   sessionRef.current = session;
@@ -109,15 +111,120 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     setCitizenState(next);
   }, []);
 
+  const syncOperatorState = useCallback(async (): Promise<void> => {
+    const currentSession = sessionRef.current;
+    if (
+      !currentSession ||
+      bootStateRef.current !== 'authenticated' ||
+      currentSession.role !== 'OPERATOR'
+    ) {
+      return;
+    }
+    if (operatorSyncInFlightRef.current) {
+      return operatorSyncInFlightRef.current;
+    }
+
+    const expectedToken = currentSession.token;
+    const client = apiClientRef.current;
+
+    let run: Promise<void> | null = null;
+    run = (async () => {
+      try {
+        const duty = await client.getOperatorDuty();
+        if (!isSessionCurrent(expectedToken)) return;
+
+        dispatchOperator({ type: 'duty_loaded', duty });
+        setSyncError(null);
+
+        // Only run REST mission fallback when server reports ON_MISSION and WS hydration has not populated a mission yet.
+        if (duty.dutyStatus === 'ON_MISSION' && operatorStateRef.current.activeMission === null) {
+          try {
+            const assignment = await client.getActiveAssignment();
+            if (!isSessionCurrent(expectedToken)) return;
+            const afterFallback = dispatchOperator({ type: 'assignment_fallback_loaded', assignment });
+
+            const currentMission = afterFallback.activeMission;
+            const missingMetadata =
+              currentMission !== null &&
+              currentMission.assignmentId === assignment.assignmentId &&
+              (currentMission.lat === null ||
+                currentMission.lon === null ||
+                currentMission.severity === null ||
+                currentMission.description === null);
+
+            if (missingMetadata) {
+              try {
+                const incident = await client.getIncident(assignment.incidentId);
+                if (!isSessionCurrent(expectedToken)) return;
+                dispatchOperator({
+                  type: 'assignment_fallback_loaded',
+                  assignment,
+                  incident,
+                });
+              } catch (incidentError) {
+                if (!isSessionCurrent(expectedToken)) return;
+                if (
+                  incidentError instanceof ApiError &&
+                  incidentError.kind === 'HTTP' &&
+                  incidentError.status === 401
+                ) {
+                  return;
+                }
+                setSyncError(
+                  incidentError instanceof Error
+                    ? incidentError.message
+                    : 'Failed to load incident details for active mission.',
+                );
+              }
+            }
+          } catch (assignmentError) {
+            if (!isSessionCurrent(expectedToken)) return;
+            if (
+              assignmentError instanceof ApiError &&
+              assignmentError.kind === 'HTTP' &&
+              (assignmentError.status === 404 || assignmentError.status === 401)
+            ) {
+              return;
+            }
+            setSyncError(
+              assignmentError instanceof Error
+                ? assignmentError.message
+                : 'Failed to sync active mission.',
+            );
+          }
+        }
+      } catch (error) {
+        if (!isSessionCurrent(expectedToken)) return;
+        if (error instanceof ApiError && error.kind === 'HTTP') {
+          if (error.status === 404) {
+            void invalidateSessionRef.current(ACCOUNT_MISSING_NOTICE);
+            return;
+          }
+          if (error.status === 401) {
+            return;
+          }
+        }
+        setSyncError(error instanceof Error ? error.message : 'Failed to sync operator duty status.');
+      } finally {
+        if (run !== null && operatorSyncInFlightRef.current === run) {
+          operatorSyncInFlightRef.current = null;
+        }
+      }
+    })();
+
+    operatorSyncInFlightRef.current = run;
+    return run;
+  }, [dispatchOperator, isSessionCurrent]);
+
   const hydrateAfterConnected = useCallback(async () => {
     const currentSession = sessionRef.current;
     if (!currentSession || bootStateRef.current !== 'authenticated') {
       return;
     }
-    const expectedToken = currentSession.token;
-    const client = apiClientRef.current;
 
     if (currentSession.role === 'CITIZEN') {
+      const expectedToken = currentSession.token;
+      const client = apiClientRef.current;
       try {
         const incidents = await client.getMyIncidents();
         if (!isSessionCurrent(expectedToken)) return;
@@ -133,84 +240,8 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    try {
-      const duty = await client.getOperatorDuty();
-      if (!isSessionCurrent(expectedToken)) return;
-
-      dispatchOperator({ type: 'duty_loaded', duty });
-      setSyncError(null);
-
-      // Only run REST mission fallback when server reports ON_MISSION and WS hydration has not populated a mission yet.
-      if (duty.dutyStatus === 'ON_MISSION' && operatorStateRef.current.activeMission === null) {
-        try {
-          const assignment = await client.getActiveAssignment();
-          if (!isSessionCurrent(expectedToken)) return;
-          const afterFallback = dispatchOperator({ type: 'assignment_fallback_loaded', assignment });
-
-          const currentMission = afterFallback.activeMission;
-          const missingMetadata =
-            currentMission !== null &&
-            currentMission.assignmentId === assignment.assignmentId &&
-            (currentMission.lat === null ||
-              currentMission.lon === null ||
-              currentMission.severity === null ||
-              currentMission.description === null);
-
-          if (missingMetadata) {
-            try {
-              const incident = await client.getIncident(assignment.incidentId);
-              if (!isSessionCurrent(expectedToken)) return;
-              dispatchOperator({
-                type: 'assignment_fallback_loaded',
-                assignment,
-                incident,
-              });
-            } catch (incidentError) {
-              if (!isSessionCurrent(expectedToken)) return;
-              if (
-                incidentError instanceof ApiError &&
-                incidentError.kind === 'HTTP' &&
-                incidentError.status === 401
-              ) {
-                return;
-              }
-              setSyncError(
-                incidentError instanceof Error
-                  ? incidentError.message
-                  : 'Failed to load incident details for active mission.',
-              );
-            }
-          }
-        } catch (assignmentError) {
-          if (!isSessionCurrent(expectedToken)) return;
-          if (
-            assignmentError instanceof ApiError &&
-            assignmentError.kind === 'HTTP' &&
-            (assignmentError.status === 404 || assignmentError.status === 401)
-          ) {
-            return;
-          }
-          setSyncError(
-            assignmentError instanceof Error
-              ? assignmentError.message
-              : 'Failed to sync active mission.',
-          );
-        }
-      }
-    } catch (error) {
-      if (!isSessionCurrent(expectedToken)) return;
-      if (error instanceof ApiError && error.kind === 'HTTP') {
-        if (error.status === 404) {
-          void invalidateSessionRef.current(ACCOUNT_MISSING_NOTICE);
-          return;
-        }
-        if (error.status === 401) {
-          return;
-        }
-      }
-      setSyncError(error instanceof Error ? error.message : 'Failed to sync operator duty status.');
-    }
-  }, [dispatchCitizen, dispatchOperator, isSessionCurrent]);
+    await syncOperatorState();
+  }, [dispatchCitizen, isSessionCurrent, syncOperatorState]);
 
   const handleWsEvent = useCallback(
     (event: Exclude<WsServerEvent, { type: 'ignored' }>) => {
@@ -276,6 +307,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const activeRole = session?.role ?? null;
 
   useEffect(() => {
+    operatorSyncInFlightRef.current = null;
     if (bootState !== 'authenticated' || !activeToken || !activeRole) {
       wsClient.disconnect();
       dispatchOperator({ type: 'reset', initialDutyStatus: 'OFF_DUTY' });
@@ -313,6 +345,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       wsStatus,
       ensureWsConnected,
       reconnectWs,
+      syncOperatorState,
       operatorState,
       dispatchOperator,
       citizenState,
@@ -329,6 +362,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       operatorState,
       reconnectWs,
       syncError,
+      syncOperatorState,
       wsStatus,
     ],
   );

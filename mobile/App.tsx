@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/core/auth/AuthContext';
 import { RealtimeProvider } from './src/core/realtime/RealtimeContext';
+import { TelemetryProvider } from './src/core/telemetry/TelemetryContext';
 import { AuthScreen } from './src/features/auth/AuthScreen';
 import { ServerSettingsModal } from './src/features/auth/ServerSettingsModal';
 import { CitizenShellScreen } from './src/features/citizen/CitizenShellScreen';
@@ -135,7 +136,9 @@ export default function App() {
       <StatusBar style="dark" />
       <AuthProvider>
         <RealtimeProvider>
-          <RootNavigator />
+          <TelemetryProvider>
+            <RootNavigator />
+          </TelemetryProvider>
         </RealtimeProvider>
       </AuthProvider>
     </SafeAreaProvider>
