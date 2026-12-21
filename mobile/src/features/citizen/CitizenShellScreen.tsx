@@ -2,14 +2,32 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../core/auth/AuthContext';
+import { useRealtime } from '../../core/realtime/RealtimeContext';
+import { WsConnectionStatus } from '../../core/realtime/wsTypes';
 import { BrandHeader } from '../../shared/components/BrandHeader';
-import { colors, incidentStatusColors, radii, spacing } from '../../shared/theme';
+import {
+  colors,
+  incidentStatusColors,
+  operatorStatusColors,
+  radii,
+  spacing,
+} from '../../shared/theme';
+
+const WS_PILL_MAP: Record<WsConnectionStatus, { label: string; color: string }> = {
+  connected: { label: 'Live', color: operatorStatusColors.AVAILABLE },
+  connecting: { label: 'Connecting', color: incidentStatusColors.ASSIGNED },
+  reconnecting: { label: 'Reconnecting', color: incidentStatusColors.ASSIGNED },
+  disconnected: { label: 'Offline', color: operatorStatusColors.OFF_DUTY },
+  superseded: { label: 'Superseded', color: operatorStatusColors.OFF_DUTY },
+};
 
 export function CitizenShellScreen() {
   const { session, serverBaseUrl, logout } = useAuth();
+  const { wsStatus, citizenState, citizenIncidents, syncError } = useRealtime();
   const [signingOut, setSigningOut] = useState(false);
 
   const serverHost = serverBaseUrl.replace(/^https?:\/\//, '');
+  const wsPill = WS_PILL_MAP[wsStatus];
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -23,13 +41,19 @@ export function CitizenShellScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <BrandHeader
-        statusPill={{ label: 'CITIZEN', color: incidentStatusColors.ARRIVED }}
+        statusPill={wsPill}
         subtitle={session ? `${session.fullName} · ${session.email}` : undefined}
         onSignOut={() => void handleSignOut()}
         signingOut={signingOut}
       />
 
       <ScrollView contentContainerStyle={styles.content}>
+        {syncError ? (
+          <View style={styles.errorBanner} accessibilityRole="alert">
+            <Text style={styles.errorText}>{syncError}</Text>
+          </View>
+        ) : null}
+
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Account</Text>
           <View style={styles.row}>
@@ -54,8 +78,14 @@ export function CitizenShellScreen() {
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Citizen Workspace</Text>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Hydrated incidents</Text>
+            <Text style={styles.rowValue}>
+              {citizenState.hasSyncedSnapshot ? String(citizenIncidents.length) : 'Syncing...'}
+            </Text>
+          </View>
           <Text style={styles.placeholderText}>
-            Real-time emergency incident reporting and live dispatch status tracking (Slices 2–3) will mount here.
+            Emergency incident reporting and live dispatch status tracking (Slice 3) will mount here.
           </Text>
         </View>
       </ScrollView>
@@ -71,6 +101,18 @@ const styles = StyleSheet.create({
   content: {
     padding: spacing.lg,
     gap: spacing.lg,
+  },
+  errorBanner: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    borderRadius: radii.input,
+    backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+  },
+  errorText: {
+    fontSize: 13,
+    color: colors.dangerInk,
   },
   card: {
     backgroundColor: colors.surface,

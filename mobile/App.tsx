@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/core/auth/AuthContext';
+import { RealtimeProvider } from './src/core/realtime/RealtimeContext';
 import { AuthScreen } from './src/features/auth/AuthScreen';
 import { ServerSettingsModal } from './src/features/auth/ServerSettingsModal';
 import { CitizenShellScreen } from './src/features/citizen/CitizenShellScreen';
@@ -133,7 +134,9 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <AuthProvider>
-        <RootNavigator />
+        <RealtimeProvider>
+          <RootNavigator />
+        </RealtimeProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

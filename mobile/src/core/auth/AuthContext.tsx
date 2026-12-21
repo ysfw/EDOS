@@ -38,6 +38,7 @@ export interface AuthContextValue {
   signup: (payload: SignupPayload) => Promise<void>;
   logout: () => Promise<void>;
   forceLocalSignOut: () => Promise<void>;
+  invalidateSession: (notice: string) => Promise<void>;
   retryBootstrap: () => Promise<void>;
   updateServerBaseUrl: (rawUrl: string) => Promise<string>;
   resetServerBaseUrl: () => Promise<string>;
@@ -296,6 +297,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setBootState('unauthenticated');
   }, [applyDutyStatus, applySessionState]);
 
+  const invalidateSession = useCallback(
+    async (notice: string) => {
+      // Null in-memory credentials before awaiting SecureStore deletion and never call /duty/off so a superseded device cannot alter another active device's duty state.
+      applySessionState(null);
+      applyDutyStatus(null);
+      setAuthNotice(notice);
+      setBootState('unauthenticated');
+      await clearSession().catch(() => undefined);
+    },
+    [applyDutyStatus, applySessionState],
+  );
+
   const updateServerBaseUrl = useCallback(
     async (rawUrl: string): Promise<string> => {
       const normalized = normalizeBaseUrl(rawUrl);
@@ -353,6 +366,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signup,
       logout,
       forceLocalSignOut,
+      invalidateSession,
       retryBootstrap: runBootstrap,
       updateServerBaseUrl,
       resetServerBaseUrl,
@@ -366,6 +380,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       bootState,
       clearAuthNotice,
       forceLocalSignOut,
+      invalidateSession,
       login,
       logout,
       operatorDutyStatus,
