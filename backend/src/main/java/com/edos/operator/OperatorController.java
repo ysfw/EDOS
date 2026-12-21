@@ -24,6 +24,16 @@ public class OperatorController {
 
     private final OperatorService operatorService;
 
+    @GetMapping("/duty")
+    @Operation(summary = "Get current operator duty status and last known GPS coordinates")
+    @ApiResponse(responseCode = "200", description = "Operator duty status")
+    @ApiResponse(responseCode = "401", description = "Missing or invalid JWT")
+    @ApiResponse(responseCode = "403", description = "Caller is not an OPERATOR")
+    @ApiResponse(responseCode = "404", description = "Operator not found")
+    public OperatorDutyResponse getDutyStatus(@AuthenticationPrincipal AuthUser user) {
+        return operatorService.getDutyStatus(user.userId());
+    }
+
     @PostMapping("/duty/on")
     @Operation(summary = "Go on duty with initial GPS coordinates and dispatch pending incident if available")
     @ApiResponse(responseCode = "200", description = "Operator is on duty")

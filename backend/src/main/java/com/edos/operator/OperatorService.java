@@ -34,6 +34,16 @@ public class OperatorService {
             WHERE o.operator_id = ?
             """;
 
+    private static final String SELECT_DUTY_STATUS_SQL = """
+            SELECT o.operator_id, o.duty_status,
+                   ST_Latitude(ocl.coordinates) AS latitude,
+                   ST_Longitude(ocl.coordinates) AS longitude,
+                   ocl.updated_at
+            FROM operators o
+            LEFT JOIN operator_current_locations ocl ON o.operator_id = ocl.operator_id
+            WHERE o.operator_id = ?
+            """;
+
     private static final String SELECT_ACTIVE_ASSIGNMENT_SQL = """
             SELECT a.assignment_id, a.incident_id, a.operator_id,
                    i.status AS incident_status, o.duty_status AS operator_status,
@@ -47,6 +57,18 @@ public class OperatorService {
     private final JdbcTemplate jdbc;
     private final DispatchService dispatchService;
     private final RealtimeEventPublisher realtimeEventPublisher;
+
+    public OperatorDutyResponse getDutyStatus(long operatorId) {
+        try {
+            return jdbc.queryForObject(
+                    SELECT_DUTY_STATUS_SQL,
+                    (rs, rowNum) -> mapNullableDuty(rs),
+                    operatorId
+            );
+        } catch (EmptyResultDataAccessException ex) {
+            throw new NoSuchElementException("Operator not found: " + operatorId);
+        }
+    }
 
     public OperatorDutyResponse goOnDuty(long operatorId, LocationUpdateRequest req) {
         validateCoordinates(req);
@@ -114,6 +136,17 @@ public class OperatorService {
     private OperatorDutyResponse mapDuty(ResultSet rs) throws SQLException {
         return new OperatorDutyResponse(rs.getLong("operator_id"), rs.getString("duty_status"),
                 rs.getDouble("latitude"), rs.getDouble("longitude"), toInstant(rs.getTimestamp("updated_at")));
+    }
+
+    // LEFT JOIN yields SQL NULL for unlocated operators; getDouble() would coerce NULL to 0.0.
+    private OperatorDutyResponse mapNullableDuty(ResultSet rs) throws SQLException {
+        return new OperatorDutyResponse(
+                rs.getLong("operator_id"),
+                rs.getString("duty_status"),
+                rs.getObject("latitude", Double.class),
+                rs.getObject("longitude", Double.class),
+                toInstant(rs.getTimestamp("updated_at"))
+        );
     }
 
     private AssignmentResponse mapAssignment(ResultSet rs, boolean hasOperatorStatus) throws SQLException {
