@@ -43,6 +43,7 @@ export interface MapScenePayload {
   incidents?: MapIncidentMarker[];
   operators?: MapOperatorMarker[];
   route?: MapCoordinate[];
+  routeDashed?: boolean;
   pickerPin?: MapPickerPin | null;
 }
 

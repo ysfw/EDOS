@@ -286,14 +286,17 @@ export function buildLeafletHtml(): string {
     }
   }
 
-  function syncRoute(points) {
+  function syncRoute(points, dashed) {
     routeLayer.clearLayers();
     if (!points || points.length < 2) return;
     var latLngs = [];
     for (var i = 0; i < points.length; i++) {
       latLngs.push([points[i].lat, points[i].lon]);
     }
-    L.polyline(latLngs, { color: '#0284c7', weight: 4, opacity: 0.85 }).addTo(routeLayer);
+    var opts = dashed
+      ? { color: '#0284c7', weight: 4, opacity: 0.75, dashArray: '6, 8' }
+      : { color: '#0284c7', weight: 4, opacity: 0.85 };
+    L.polyline(latLngs, opts).addTo(routeLayer);
   }
 
   function syncPickerPin(pin) {
@@ -363,24 +366,31 @@ export function buildLeafletHtml(): string {
 
       syncIncidents(Array.isArray(scene.incidents) ? scene.incidents : []);
       syncOperators(Array.isArray(scene.operators) ? scene.operators : []);
-      syncRoute(Array.isArray(scene.route) ? scene.route : []);
+      syncRoute(Array.isArray(scene.route) ? scene.route : [], Boolean(scene.routeDashed));
       syncPickerPin(scene.pickerPin || null);
 
-      if (scene.fitBoundsKey && scene.fitBoundsKey !== lastFitBoundsKey) {
-        lastFitBoundsKey = scene.fitBoundsKey;
-        var pts = [];
-        var incs = Array.isArray(scene.incidents) ? scene.incidents : [];
-        var ops = Array.isArray(scene.operators) ? scene.operators : [];
-        var rt = Array.isArray(scene.route) ? scene.route : [];
-        for (var i = 0; i < incs.length; i++) pts.push([incs[i].lat, incs[i].lon]);
-        for (var j = 0; j < ops.length; j++) pts.push([ops[j].lat, ops[j].lon]);
-        for (var r = 0; r < rt.length; r++) pts.push([rt[r].lat, rt[r].lon]);
-        if (scene.pickerPin) pts.push([scene.pickerPin.lat, scene.pickerPin.lon]);
+      if (scene.fitBoundsKey) {
+        if (scene.fitBoundsKey !== lastFitBoundsKey) {
+          lastFitBoundsKey = scene.fitBoundsKey;
+          var pts = [];
+          var incs = Array.isArray(scene.incidents) ? scene.incidents : [];
+          var ops = Array.isArray(scene.operators) ? scene.operators : [];
+          var rt = Array.isArray(scene.route) ? scene.route : [];
+          for (var i = 0; i < incs.length; i++) pts.push([incs[i].lat, incs[i].lon]);
+          for (var j = 0; j < ops.length; j++) pts.push([ops[j].lat, ops[j].lon]);
+          for (var r = 0; r < rt.length; r++) pts.push([rt[r].lat, rt[r].lon]);
+          if (scene.pickerPin) pts.push([scene.pickerPin.lat, scene.pickerPin.lon]);
 
-        if (pts.length >= 2) {
-          map.fitBounds(L.latLngBounds(pts), { padding: [32, 32], maxZoom: 16 });
-        } else if (pts.length === 1) {
-          map.setView(pts[0], typeof scene.zoom === 'number' ? scene.zoom : 15);
+          if (pts.length >= 2) {
+            map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 16 });
+          } else if (pts.length === 1) {
+            map.setView(pts[0], typeof scene.zoom === 'number' ? scene.zoom : 15);
+          } else if (scene.center) {
+            map.setView(
+              [scene.center.lat, scene.center.lon],
+              typeof scene.zoom === 'number' ? scene.zoom : ${DEFAULT_MAP_ZOOM}
+            );
+          }
         }
       } else if (scene.center) {
         var centerKey =

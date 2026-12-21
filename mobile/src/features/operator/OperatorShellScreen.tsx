@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -26,6 +26,8 @@ import {
   formatOperatorTimestamp,
   getDutyStatusDisplay,
 } from './operatorHelpers';
+import { resolveOperatorDisplayCoords } from './operatorMapHelpers';
+import { OperatorMissionMap } from './OperatorMissionMap';
 
 type BusyControl = 'duty_on' | 'duty_off' | 'signout' | null;
 type BusyMissionAction = 'arrive' | 'resolve' | null;
@@ -47,6 +49,9 @@ export function OperatorShellScreen() {
   const {
     telemetryStatus,
     keepAwakeActive,
+    locationMode,
+    manualCoords,
+    setManualCoords,
     resolveCurrentLocation,
     pauseTelemetry,
     resumeTelemetry,
@@ -85,6 +90,26 @@ export function OperatorShellScreen() {
   const dutyDisplay = getDutyStatusDisplay(dutyStatus);
   const isOnMission = dutyStatus === 'ON_MISSION' || activeMission !== null;
   const signOutDisabled = isOnMission || busyControl !== null || busyMissionAction !== null;
+
+  const operatorId = session?.userId ?? 0;
+  const operatorLabel = session?.fullName ?? 'Operator';
+  const operatorCoords = useMemo(
+    () =>
+      resolveOperatorDisplayCoords({
+        telemetryCoords: telemetryStatus.lastCoords,
+        storeLat: operatorState.lastKnownLat,
+        storeLon: operatorState.lastKnownLon,
+        locationMode,
+        manualCoords,
+      }),
+    [
+      locationMode,
+      manualCoords,
+      operatorState.lastKnownLat,
+      operatorState.lastKnownLon,
+      telemetryStatus.lastCoords,
+    ],
+  );
 
   const handleRetrySync = useCallback(async () => {
     setRetryingSync(true);
@@ -377,6 +402,18 @@ export function OperatorShellScreen() {
               errorMessage={missionError}
               onMarkArrived={() => void handleMarkArrived()}
               onMarkResolved={() => void handleMarkResolved()}
+              mapSlot={
+                <OperatorMissionMap
+                  operatorId={operatorId}
+                  operatorLabel={operatorLabel}
+                  dutyStatus={dutyStatus}
+                  operatorCoords={operatorCoords}
+                  activeMission={activeMission}
+                  locationMode={locationMode}
+                  onManualMove={setManualCoords}
+                  height={260}
+                />
+              }
             />
           ) : null}
 
@@ -480,6 +517,32 @@ export function OperatorShellScreen() {
               </View>
             ) : null}
           </View>
+
+          {!activeMission ? (
+            <View style={styles.card}>
+              <View style={styles.cardHeaderRow}>
+                <Text style={styles.cardTitle}>Live Unit Position</Text>
+                <View style={styles.dutyBadge}>
+                  <View style={[styles.dutyDot, { backgroundColor: dutyDisplay.color }]} />
+                  <Text style={styles.dutyBadgeText}>
+                    {locationMode === 'manual' ? 'Manual' : 'GPS'}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.standbyMapFrame}>
+                <OperatorMissionMap
+                  operatorId={operatorId}
+                  operatorLabel={operatorLabel}
+                  dutyStatus={dutyStatus}
+                  operatorCoords={operatorCoords}
+                  activeMission={null}
+                  locationMode={locationMode}
+                  onManualMove={setManualCoords}
+                  height={200}
+                />
+              </View>
+            </View>
+          ) : null}
 
           <DemoLocationPanel />
         </ScrollView>
@@ -747,6 +810,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     color: colors.inkSecondary,
+  },
+  standbyMapFrame: {
+    borderRadius: radii.input,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
   },
   tabular: {
     fontVariant: ['tabular-nums'],
