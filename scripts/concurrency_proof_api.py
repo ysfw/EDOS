@@ -29,7 +29,8 @@ def post_json(url: str, body: dict, token: str | None = None) -> tuple[int, dict
 
 
 def parse_args() -> argparse.Namespace:
-    dotenv = load_dotenv(REPO_ROOT / ".env")
+    env_path = REPO_ROOT / "backend" / ".env"
+    dotenv = load_dotenv(env_path if env_path.exists() else REPO_ROOT / ".env")
     jdbc_url = os.environ.get("DB_URL") or dotenv.get("DB_URL", "jdbc:mysql://127.0.0.1:3306/edos")
     host, port, db = parse_jdbc_url(jdbc_url)
 

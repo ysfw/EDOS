@@ -1,0 +1,95 @@
+<aside class="stats-panel" aria-label="Operational statistics">
+  <div class="panel-header">
+    <h2>Statistics</h2>
+    <div class="window-tabs" role="tablist" aria-label="Time window">
+      @for (opt of windows; track opt.minutes) {
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="selectedWindow() === opt.minutes"
+          [class.active]="selectedWindow() === opt.minutes"
+          (click)="setWindow(opt.minutes)"
+        >
+          {{ opt.label }}
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (error()) {
+    <div class="panel-error" role="alert">
+      <span>{{ error() }}</span>
+      <button type="button" class="retry-link" (click)="refresh()">Retry</button>
+    </div>
+  }
+
+  @if (loading() && !stats()) {
+    <p class="empty-note">Loading metrics...</p>
+  } @else if (stats(); as s) {
+    <section class="metric-group">
+      <h3>Response time (report to arrival)</h3>
+      <dl class="metric-grid">
+        <div class="metric-row primary">
+          <dt>Average</dt>
+          <dd class="tabular">{{ formatDuration(s.avgResponseTimeSec) }}</dd>
+        </div>
+        <div class="metric-row">
+          <dt>Minimum</dt>
+          <dd class="tabular">{{ formatDuration(s.minResponseTimeSec) }}</dd>
+        </div>
+        <div class="metric-row">
+          <dt>Maximum</dt>
+          <dd class="tabular">{{ formatDuration(s.maxResponseTimeSec) }}</dd>
+        </div>
+        <div class="metric-row">
+          <dt>Avg dispatch delay</dt>
+          <dd class="tabular">{{ formatDuration(s.avgDispatchLatencySec) }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="metric-group">
+      <h3>Throughput</h3>
+      <dl class="metric-grid">
+        <div class="metric-row primary">
+          <dt>Incidents / hour</dt>
+          <dd class="tabular">{{ s.incidentsPerHour.toFixed(1) }}</dd>
+        </div>
+        <div class="metric-row">
+          <dt>Incidents in window</dt>
+          <dd class="tabular">{{ s.totalIncidents }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="metric-group">
+      <div class="util-header">
+        <h3>Unit utilization</h3>
+        <span class="util-pct tabular">{{ s.utilizationPct.toFixed(1) }}%</span>
+      </div>
+
+      <div class="util-bar" role="progressbar" [attr.aria-valuenow]="s.utilizationPct" aria-valuemin="0" aria-valuemax="100">
+        <div class="util-fill" [style.width.%]="s.utilizationPct"></div>
+      </div>
+
+      <dl class="fleet-list">
+        <div class="fleet-row">
+          <dt><span class="dot mission"></span>On mission</dt>
+          <dd class="tabular">{{ s.onMissionOperators }}</dd>
+        </div>
+        <div class="fleet-row">
+          <dt><span class="dot available"></span>Available</dt>
+          <dd class="tabular">{{ s.availableOperators }}</dd>
+        </div>
+        <div class="fleet-row">
+          <dt><span class="dot off-duty"></span>Off duty</dt>
+          <dd class="tabular">{{ s.offDutyOperators }}</dd>
+        </div>
+        <div class="fleet-row total">
+          <dt>Total fleet</dt>
+          <dd class="tabular">{{ s.totalOperators }}</dd>
+        </div>
+      </dl>
+    </section>
+  }
+</aside>

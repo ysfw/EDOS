@@ -1,6 +1,9 @@
 .env
+backend/.env
 .idea/
-target/
-.mvn/
+backend/target/
+backend/.mvn/
 *.log
 .DS_Store
+/frontend/.vscode
+/scripts/__pycache__

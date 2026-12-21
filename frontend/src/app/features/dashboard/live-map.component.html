@@ -1,0 +1,65 @@
+<div class="map-wrap">
+  <div #mapContainer class="map-canvas" aria-label="Operations map"></div>
+
+  <div class="map-legend" aria-label="Map legend">
+    <div class="legend-section">
+      <span class="legend-title">Incidents</span>
+      <span class="legend-item">
+        <svg class="legend-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2C7.8 2 4.5 5.2 4.5 9.3c0 5.1 7.5 12.7 7.5 12.7s7.5-7.6 7.5-12.7C19.5 5.2 16.2 2 12 2Z" fill="var(--status-pending)" stroke="#fff" stroke-width="1.5"/>
+          <path d="M12 6.5v4.2M12 13.2h.01" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        Pending
+      </span>
+      <span class="legend-item">
+        <svg class="legend-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2C7.8 2 4.5 5.2 4.5 9.3c0 5.1 7.5 12.7 7.5 12.7s7.5-7.6 7.5-12.7C19.5 5.2 16.2 2 12 2Z" fill="var(--status-assigned)" stroke="#fff" stroke-width="1.5"/>
+          <path d="M12 6.5v4.2M12 13.2h.01" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        Assigned
+      </span>
+      <span class="legend-item">
+        <svg class="legend-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2C7.8 2 4.5 5.2 4.5 9.3c0 5.1 7.5 12.7 7.5 12.7s7.5-7.6 7.5-12.7C19.5 5.2 16.2 2 12 2Z" fill="var(--status-arrived)" stroke="#fff" stroke-width="1.5"/>
+          <circle cx="12" cy="9.5" r="2.2" fill="#fff"/>
+        </svg>
+        Arrived
+      </span>
+      @if (showResolved) {
+        <span class="legend-item">
+          <svg class="legend-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2C7.8 2 4.5 5.2 4.5 9.3c0 5.1 7.5 12.7 7.5 12.7s7.5-7.6 7.5-12.7C19.5 5.2 16.2 2 12 2Z" fill="var(--status-resolved)" stroke="#fff" stroke-width="1.5"/>
+            <path d="M9 9.5l2 2 4-4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Resolved
+        </span>
+      }
+    </div>
+    <div class="legend-section">
+      <span class="legend-title">Units</span>
+      <span class="legend-item">
+        <svg class="legend-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" fill="var(--op-available)" stroke="#0f172a" stroke-width="1.8"/>
+          <path d="M7 13.5l1.2-3.5h7.6l1.2 3.5v3h-1.5v-1H8.5v1H7v-3Zm1.8-1h6.4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        Available
+      </span>
+      <span class="legend-item">
+        <svg class="legend-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" fill="var(--op-mission)" stroke="#0f172a" stroke-width="1.8"/>
+          <path d="M7 13.5l1.2-3.5h7.6l1.2 3.5v3h-1.5v-1H8.5v1H7v-3Zm1.8-1h6.4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        On mission
+      </span>
+      @if (showOffDuty) {
+        <span class="legend-item">
+          <svg class="legend-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" fill="var(--op-off-duty)" stroke="#0f172a" stroke-width="1.8"/>
+            <path d="M7 13.5l1.2-3.5h7.6l1.2 3.5v3h-1.5v-1H8.5v1H7v-3Zm1.8-1h6.4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+          </svg>
+          Off duty
+        </span>
+      }
+    </div>
+  </div>
+</div>
