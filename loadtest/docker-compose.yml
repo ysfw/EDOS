@@ -1,0 +1,19 @@
+services:
+  operator-sim:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      BASE_URL: ${BASE_URL:-http://host.docker.internal:8080}
+      WS_URL: ${WS_URL:-}
+      TIER: ${TIER:-baseline}
+      OP_START: ${OP_START:-1}
+      OP_END: ${OP_END:-100}
+      DURATION_SECONDS: ${DURATION_SECONDS:-0}
+      STAGGER_MS: ${STAGGER_MS:-15}
+      OP_PASSWORD: ${OP_PASSWORD:-Password123!}
+    ulimits:
+      nofile:
+        soft: 16384
+        hard: 16384
+    restart: "no"

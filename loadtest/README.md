@@ -1,0 +1,41 @@
+# EDOS Phase 2 Load-Test Simulator (Member 4)
+
+## Shared Simulation Config (`simulation_config.json`)
+
+Both Member 4 (Operator simulator) and Member 5 (Citizen load generator) share [simulation_config.json](simulation_config.json) and [sim_config.py](sim_config.py):
+
+- **City area**: Fixed 2 km × 2 km land-only box in central Alexandria (`lat: 31.1950..31.2130`, `lon: 29.9280..29.9490`).
+- **Street routing**: Pre-cached OpenStreetMap road network ([alexandria_streets.json](alexandria_streets.json), 4,511 nodes / 5,199 edges) with A* shortest-path routing in [street_router.py](street_router.py) (zero external OSRM rate limits during 500–1,000 operator runs).
+- **Operator speed**: `120 km/h` (`33.3333 m/s`).
+- **Location updates**: every `2–3 s`.
+- **On-scene time**: `0–2 s`.
+- **Tiers**:
+  - `baseline`: 100 operators, 1,000 incidents, 5 min (`300 s`)
+  - `stress`: 500 operators, 5,000 incidents, 5 min (`300 s`)
+  - `spike`: 1,000 operators, 1,000 incidents at once, `30 s`
+
+## Running Locally
+
+```bash
+pip install -r loadtest/requirements.txt
+python loadtest/operator_simulator.py --base-url http://localhost:8080 --tier baseline
+```
+
+## Multi-Machine LAN Execution (ID Range Splitting)
+
+Run the server + MySQL on Machine 1 (`<SERVER_LAN_IP>:8080`), then split operator IDs across Machine 2 and Machine 3:
+
+```bash
+# Machine 2 (Operators 1-250)
+python loadtest/operator_simulator.py --base-url http://<SERVER_LAN_IP>:8080 --tier stress --op-start 1 --op-end 250
+
+# Machine 3 (Operators 251-500)
+python loadtest/operator_simulator.py --base-url http://<SERVER_LAN_IP>:8080 --tier stress --op-start 251 --op-end 500
+```
+
+Or using Docker Compose:
+
+```bash
+cd loadtest
+BASE_URL=http://<SERVER_LAN_IP>:8080 TIER=stress OP_START=1 OP_END=250 docker compose up --build
+```
