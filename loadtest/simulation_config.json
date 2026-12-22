@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "city_area": {
+    "name": "Alexandria Central (Smouha / Sidi Gaber / Ibrahimia / Hadara)",
+    "width_km": 2.0,
+    "height_km": 2.0,
+    "bbox": {
+      "lat_min": 31.195,
+      "lat_max": 31.213,
+      "lon_min": 29.928,
+      "lon_max": 29.949
+    },
+    "street_graph_file": "alexandria_streets.json",
+    "routing_mode": "local_graph"
+  },
+  "operator_simulation": {
+    "speed_kmh": 120.0,
+    "speed_mps": 33.3333,
+    "location_update_min_s": 2.0,
+    "location_update_max_s": 3.0,
+    "on_scene_min_s": 0.0,
+    "on_scene_max_s": 2.0,
+    "arrival_threshold_m": 15.0,
+    "email_template": "op.{id:04d}@edos.alex.eg",
+    "default_password": "Password123!"
+  },
+  "citizen_simulation": {
+    "email_template": "citizen.{id:04d}@edos.alex.eg",
+    "default_password": "Password123!",
+    "severities": [1, 2, 3, 4, 5]
+  },
+  "tiers": {
+    "baseline": {
+      "operators": 100,
+      "incidents": 1000,
+      "window_seconds": 300,
+      "required": true
+    },
+    "stress": {
+      "operators": 500,
+      "incidents": 5000,
+      "window_seconds": 300,
+      "required": true
+    },
+    "spike": {
+      "operators": 1000,
+      "incidents": 1000,
+      "window_seconds": 30,
+      "required": false
+    }
+  },
+  "endpoints": {
+    "default_base_url": "http://localhost:8080",
+    "ws_path": "/ws",
+    "login_path": "/api/auth/login",
+    "signup_path": "/api/auth/signup",
+    "duty_on_path": "/api/operators/duty/on",
+    "duty_off_path": "/api/operators/duty/off",
+    "location_path": "/api/operators/location",
+    "arrive_path_template": "/api/operators/assignments/{assignment_id}/arrive",
+    "resolve_path_template": "/api/operators/assignments/{assignment_id}/resolve",
+    "create_incident_path": "/api/incidents"
+  }
+}
