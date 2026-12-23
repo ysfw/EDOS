@@ -50,3 +50,15 @@ BASE_URL=http://<SERVER_LAN_IP>:8080 TIER=stress OP_START=1 OP_END=250 docker co
 # Or run the citizen generator container:
 BASE_URL=http://<SERVER_LAN_IP>:8080 TIER=stress docker compose --profile citizen up --build citizen-sim
 ```
+
+## Full Benchmark Runner (`src/benchmark.py`)
+
+Runs the full Phase 2 benchmark lifecycle (optional `--warmup-run`, DB reset, pre-flight check, operator readiness wait, citizen load, backlog drain polling, operator shutdown, `verify_no_double_assignments.sql`, and JSON report export to `loadtest/results/<tag>/<tier>.json`):
+
+```bash
+# Single machine (local operators + local MySQL)
+python loadtest/src/benchmark.py --tier baseline --tag before_tuning --warmup-run
+
+# Multi-machine LAN (operators running externally on Machine 2 & Machine 3)
+python loadtest/src/benchmark.py --base-url http://<SERVER_LAN_IP>:8080 --tier stress --tag before_tuning --external-operators --db-host <SERVER_LAN_IP>
+```

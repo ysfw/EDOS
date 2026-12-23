@@ -62,6 +62,17 @@
       "required": false
     }
   },
+  "benchmark": {
+    "admin_email": "admin.0001@edos.alex.eg",
+    "admin_password": "Password123!",
+    "warmup_timeout_sec": 120,
+    "warmup_poll_interval_sec": 2.0,
+    "drain_timeout_sec": 900,
+    "drain_poll_interval_sec": 2.0,
+    "warmup_run_operators": 10,
+    "warmup_run_incidents": 25,
+    "warmup_run_window_sec": 5.0
+  },
   "endpoints": {
     "default_base_url": "http://localhost:8080",
     "ws_path": "/ws",
@@ -72,6 +83,10 @@
     "location_path": "/api/operators/location",
     "arrive_path_template": "/api/operators/assignments/{assignment_id}/arrive",
     "resolve_path_template": "/api/operators/assignments/{assignment_id}/resolve",
-    "create_incident_path": "/api/incidents"
+    "create_incident_path": "/api/incidents",
+    "health_path": "/actuator/health",
+    "admin_incidents_path": "/api/admin/incidents",
+    "admin_operators_path": "/api/admin/operators",
+    "admin_stats_path": "/api/admin/stats"
   }
 }
