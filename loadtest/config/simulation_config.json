@@ -36,7 +36,7 @@
       "Downed power line blocking traffic",
       "Public safety disturbance reported"
     ],
-    "location_mode": "bbox",
+    "location_mode": "street",
     "max_concurrency": 250
   },
   "tiers": {

@@ -68,6 +68,14 @@ class TestStreetRouter(unittest.TestCase):
         self.assertAlmostEqual(lat_end, waypoints[-1][0], places=5)
         self.assertAlmostEqual(lon_end, waypoints[-1][1], places=5)
 
+    def test_random_point_stays_inside_bbox(self) -> None:
+        bbox = get_bounding_box(load_simulation_config())
+        import random
+        rng = random.Random(123)
+        for _ in range(100):
+            lat, lon = self.router.random_point(rng)
+            self.assertTrue(bbox.contains(lat, lon), f"Point outside bbox: {(lat, lon)}")
+
 
 class TestOperatorSimulatorHelpers(unittest.TestCase):
     def test_derive_ws_url(self) -> None:

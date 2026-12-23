@@ -60,7 +60,8 @@ class TestBenchmarkHelpers(unittest.TestCase):
             bm.reset_operational_db(args)
             m_query.assert_called_once()
             self.assertIn("DELETE FROM assignments;", m_query.call_args[0][5])
-            self.assertIn("UPDATE operators SET duty_status = 'OFF_DUTY';", m_query.call_args[0][5])
+            self.assertIn("UPDATE operators SET duty_status = 'AVAILABLE'", m_query.call_args[0][5])
+            self.assertIn("UPDATE operators SET duty_status = 'OFF_DUTY'", m_query.call_args[0][5])
 
 
 class TestMockBenchmarkRun(unittest.IsolatedAsyncioTestCase):

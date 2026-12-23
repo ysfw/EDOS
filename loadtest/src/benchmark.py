@@ -45,7 +45,8 @@ RESET_SQL = """
 DELETE FROM assignments;
 DELETE FROM incidents;
 DELETE FROM operator_current_locations;
-UPDATE operators SET duty_status = 'OFF_DUTY';
+UPDATE operators SET duty_status = 'AVAILABLE' WHERE duty_status = 'ON_MISSION';
+UPDATE operators SET duty_status = 'OFF_DUTY'  WHERE duty_status = 'AVAILABLE';
 """.strip()
 
 
