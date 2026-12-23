@@ -28,6 +28,7 @@ class TierConfig:
     incidents: int
     window_seconds: int
     required: bool
+    dispatch_mode: str = "uniform"
 
 
 def load_simulation_config(path: str | Path | None = None) -> dict[str, Any]:
@@ -57,6 +58,7 @@ def get_tier_config(cfg: dict[str, Any], tier_name: str) -> TierConfig:
         incidents=int(t["incidents"]),
         window_seconds=int(t["window_seconds"]),
         required=bool(t["required"]),
+        dispatch_mode=str(t.get("dispatch_mode", "uniform")),
     )
 
 

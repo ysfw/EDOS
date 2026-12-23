@@ -1,4 +1,4 @@
-# EDOS Phase 2 Load-Test Simulator (Member 4)
+# EDOS Phase 2 Load-Test Simulator (Members 4 & 5)
 
 ## Shared Simulation Config (`simulation_config.json`)
 
@@ -10,15 +10,20 @@ Both Member 4 (Operator simulator) and Member 5 (Citizen load generator) share [
 - **Location updates**: every `2–3 s`.
 - **On-scene time**: `0–2 s`.
 - **Tiers**:
-  - `baseline`: 100 operators, 1,000 incidents, 5 min (`300 s`)
-  - `stress`: 500 operators, 5,000 incidents, 5 min (`300 s`)
-  - `spike`: 1,000 operators, 1,000 incidents at once, `30 s`
+  - `baseline`: 100 operators, 1,000 incidents, 5 min (`300 s`, `uniform`)
+  - `stress`: 500 operators, 5,000 incidents, 5 min (`300 s`, `uniform`)
+  - `spike`: 1,000 operators, 1,000 incidents at once (`burst`), `30 s`
 
 ## Running Locally
 
 ```bash
 pip install -r loadtest/requirements.txt
+
+# Terminal 1: Operator simulator
 python loadtest/operator_simulator.py --base-url http://localhost:8080 --tier baseline
+
+# Terminal 2: Citizen incident generator
+python loadtest/citizen_simulator.py --base-url http://localhost:8080 --tier baseline
 ```
 
 ## Multi-Machine LAN Execution (ID Range Splitting)
@@ -38,4 +43,7 @@ Or using Docker Compose:
 ```bash
 cd loadtest
 BASE_URL=http://<SERVER_LAN_IP>:8080 TIER=stress OP_START=1 OP_END=250 docker compose up --build
+
+# Or run the citizen generator container:
+BASE_URL=http://<SERVER_LAN_IP>:8080 TIER=stress docker compose --profile citizen up --build citizen-sim
 ```
