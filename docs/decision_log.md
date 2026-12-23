@@ -346,3 +346,61 @@ Chose Option 2. It guards the state machine at the database layer with no Phase 
 
 ### Owner
 Abdelrahman Mohamed
+
+## D13
+
+* Date: 24-12-2026
+* Decision: Use REST for all mutations and raw WebSockets for server push only, reconciled in pure TypeScript stores with ID-guarded assignment clearing, bounded resolved-ID replay guards, and monotonic citizen status merging (`PENDING < ASSIGNED < ARRIVED < RESOLVED`) with metadata preservation.
+
+### Context
+Backend `/ws` is strictly server-push. Asynchronous dispatch can deliver a chained `assignment_pushed` over WebSocket before `POST .../resolve` returns `200`, and slower REST snapshots can race with live `incident_updated` pushes.
+
+### Options considered
+
+Option 1: Send mutations over WebSockets or overwrite local state directly on every REST/WS message
+* Pros: Fewer state-reconciliation rules.
+* Cons: Backend `/ws` does not accept client mutations, and naive overwrites drop chained assignments or revert citizen statuses when a slower REST response arrives after a live push.
+
+Option 2: REST writes + server-push WS reconciled through pure TypeScript stores with ID-guarded assignment clearing, bounded resolved-ID replay guards, and monotonic citizen status merging
+* Pros: Prevents chained-dispatch clobbering and stale-snapshot regressions while keeping reconciliation logic pure and unit-testable in Node Jest.
+* Cons: Adds explicit reducer guard logic.
+
+### Choice and reason
+Chose Option 2. Pure reducer guards stop REST/WS race conditions while keeping real-time state deterministic and directly unit-tested.
+
+### AI input
+* Suggestion: Corrected the initial assumption that mutations could run over WebSockets and exposed both the chained-dispatch and slow-snapshot race conditions.
+* Team's response: Accepted
+* Reason: Enforces exact REST/WS contract invariants and verifies the race guards with unit tests.
+
+### Owner
+Ali Amr
+
+## D14
+
+* Date: 24-12-2026
+* Decision: Enforce a two-layer operator logout guard that blocks sign-out while `ON_MISSION` and calls `POST /api/operators/duty/off` before deleting the local JWT, aborting sign-out on HTTP `409`.
+
+### Context
+Deleting the local JWT on sign-out without transitioning the operator off duty leaves orphaned `AVAILABLE` or `ON_MISSION` operator rows in MySQL, which distorts unit utilization metrics and causes the dispatcher to assign incidents to an operator who is no longer signed in.
+
+### Options considered
+
+Option 1: Local-only JWT deletion on sign-out
+* Pros: Minimal logout code and works without a network round-trip.
+* Cons: Leaves the operator `AVAILABLE` or `ON_MISSION` on the server, skewing Admin unit utilization stats and allowing assignments to a signed-out device.
+
+Option 2: Two-layer operator logout guard (`POST /api/operators/duty/off` before clearing local JWT, aborting on `409`)
+* Pros: Blocks sign-out locally when `ON_MISSION`, transitions `AVAILABLE` operators cleanly to `OFF_DUTY` before wiping credentials, and catches last-millisecond assignments via HTTP `409` so active missions are never abandoned.
+* Cons: Requires backend reachability for a clean operator sign-out.
+
+### Choice and reason
+Chose Option 2. It prevents abandoned active missions and keeps Admin unit utilization metrics accurate across operator sign-outs.
+
+### AI input
+* Suggestion: Proposed calling `POST /api/operators/duty/off` before clearing the local JWT and aborting logout on HTTP `409`.
+* Team's response: Accepted
+* Reason: Prevents orphaned on-duty operators and protects active missions from being dropped on sign-out.
+
+### Owner
+Ali Amr
