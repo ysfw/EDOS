@@ -22,7 +22,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    entrypoint: ["python", "citizen_simulator.py"]
+    entrypoint: ["python", "src/citizen_simulator.py"]
     environment:
       BASE_URL: ${BASE_URL:-http://host.docker.internal:8080}
       TIER: ${TIER:-baseline}

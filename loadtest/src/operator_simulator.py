@@ -26,54 +26,24 @@ import aiohttp
 from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
+from common import BaseMetrics, authenticate_account, http_json
 from sim_config import get_tier_config, load_simulation_config, resolve_graph_path
 from street_router import StreetRouter, haversine_m, interpolate_along_route
 
 
 @dataclass
-class MetricsCollector:
-    latencies_ms: dict[str, list[float]] = field(default_factory=lambda: defaultdict(list))
-    status_counts: dict[str, dict[int, int]] = field(default_factory=lambda: defaultdict(lambda: defaultdict(int)))
-    errors: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+class MetricsCollector(BaseMetrics):
     assignments_received: int = 0
     assignments_resolved: int = 0
     ws_connects: int = 0
     ws_reconnects: int = 0
     ws_superseded: int = 0
 
-    def record_http(self, endpoint: str, status: int, elapsed_ms: float) -> None:
-        self.latencies_ms[endpoint].append(elapsed_ms)
-        self.status_counts[endpoint][status] += 1
-
-    def record_error(self, endpoint: str) -> None:
-        self.errors[endpoint] += 1
-
     def summary(self) -> dict[str, Any]:
-        endpoints_summary: dict[str, Any] = {}
-        all_latencies: list[float] = []
-        for ep, vals in sorted(self.latencies_ms.items()):
-            sorted_vals = sorted(vals)
-            all_latencies.extend(sorted_vals)
-            n = len(sorted_vals)
-            endpoints_summary[ep] = {
-                "count": n,
-                "avg_ms": round(sum(sorted_vals) / n, 2) if n else 0.0,
-                "p50_ms": round(_percentile(sorted_vals, 50), 2),
-                "p95_ms": round(_percentile(sorted_vals, 95), 2),
-                "p99_ms": round(_percentile(sorted_vals, 99), 2),
-                "max_ms": round(sorted_vals[-1], 2) if n else 0.0,
-                "statuses": dict(self.status_counts[ep]),
-                "errors": self.errors.get(ep, 0),
-            }
-
-        all_latencies.sort()
-        total_n = len(all_latencies)
+        overall_http, endpoints_summary = self.summarize_http()
         return {
             "overall": {
-                "total_requests": total_n,
-                "avg_ms": round(sum(all_latencies) / total_n, 2) if total_n else 0.0,
-                "p95_ms": round(_percentile(all_latencies, 95), 2),
-                "p99_ms": round(_percentile(all_latencies, 99), 2),
+                **overall_http,
                 "assignments_received": self.assignments_received,
                 "assignments_resolved": self.assignments_resolved,
                 "ws_connects": self.ws_connects,
@@ -84,54 +54,10 @@ class MetricsCollector:
         }
 
 
-def _percentile(sorted_vals: list[float], pct: float) -> float:
-    if not sorted_vals:
-        return 0.0
-    idx = min(int(round((pct / 100.0) * (len(sorted_vals) - 1))), len(sorted_vals) - 1)
-    return sorted_vals[idx]
-
-
 def derive_ws_url(base_url: str, ws_path: str = "/ws") -> str:
     parsed = urlparse(base_url.rstrip("/"))
     scheme = "wss" if parsed.scheme == "https" else "ws"
     return f"{scheme}://{parsed.netloc}{ws_path}"
-
-
-async def http_json(
-    session: aiohttp.ClientSession,
-    method: str,
-    url: str,
-    endpoint_label: str,
-    metrics: MetricsCollector,
-    body: dict[str, Any] | None = None,
-    token: str | None = None,
-    timeout_s: float = 15.0,
-) -> tuple[int, dict[str, Any]]:
-    headers = {"Content-Type": "application/json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    t0 = time.perf_counter()
-    try:
-        async with session.request(
-            method,
-            url,
-            json=body,
-            headers=headers,
-            timeout=aiohttp.ClientTimeout(total=timeout_s),
-        ) as resp:
-            raw = await resp.text()
-            elapsed_ms = (time.perf_counter() - t0) * 1000.0
-            metrics.record_http(endpoint_label, resp.status, elapsed_ms)
-            if not raw:
-                return resp.status, {}
-            try:
-                return resp.status, json.loads(raw)
-            except json.JSONDecodeError:
-                return resp.status, {"raw": raw}
-    except (aiohttp.ClientError, asyncio.TimeoutError):
-        metrics.record_error(endpoint_label)
-        return 0, {}
 
 
 async def authenticate_operator(
@@ -142,53 +68,17 @@ async def authenticate_operator(
     password: str,
     metrics: MetricsCollector,
 ) -> str | None:
-    op_cfg = cfg["operator_simulation"]
-    ep_cfg = cfg["endpoints"]
-    email = op_cfg["email_template"].format(id=idx)
-
-    login_url = f"{base_url}{ep_cfg['login_path']}"
-    signup_url = f"{base_url}{ep_cfg['signup_path']}"
-
-    status, data = await http_json(
-        session,
-        "POST",
-        login_url,
-        "auth_login",
-        metrics,
-        body={"email": email, "password": password},
+    return await authenticate_account(
+        idx=idx,
+        role="OPERATOR",
+        full_name_prefix="Operator",
+        email_template=cfg["operator_simulation"]["email_template"],
+        session=session,
+        base_url=base_url,
+        endpoints_cfg=cfg["endpoints"],
+        password=password,
+        metrics=metrics,
     )
-    if status == 200 and "token" in data:
-        return str(data["token"])
-
-    if status in (401, 404):
-        s_status, s_data = await http_json(
-            session,
-            "POST",
-            signup_url,
-            "auth_signup",
-            metrics,
-            body={
-                "fullName": f"Operator {idx:04d}",
-                "email": email,
-                "password": password,
-                "role": "OPERATOR",
-            },
-        )
-        if s_status in (200, 201) and "token" in s_data:
-            return str(s_data["token"])
-        if s_status == 409:
-            status2, data2 = await http_json(
-                session,
-                "POST",
-                login_url,
-                "auth_login",
-                metrics,
-                body={"email": email, "password": password},
-            )
-            if status2 == 200 and "token" in data2:
-                return str(data2["token"])
-
-    return None
 
 
 async def run_operator(
@@ -293,7 +183,7 @@ async def run_operator(
             return
 
         # Go on duty after WebSocket connection is established
-        duty_st, _ = await http_json(
+        duty_st, _, _ = await http_json(
             session,
             "POST",
             f"{base_url}{ep_cfg['duty_on_path']}",
@@ -304,7 +194,7 @@ async def run_operator(
         )
         if duty_st == 409:
             # Already ON_MISSION from a prior run; recover active assignment if not pushed
-            act_st, act_data = await http_json(
+            act_st, act_data, _ = await http_json(
                 session,
                 "GET",
                 f"{base_url}/api/operators/assignments/active",
@@ -378,7 +268,7 @@ async def run_operator(
                     break
 
                 arrive_path = ep_cfg["arrive_path_template"].format(assignment_id=aid)
-                arr_st, _ = await http_json(
+                arr_st, _, _ = await http_json(
                     session,
                     "POST",
                     f"{base_url}{arrive_path}",
@@ -399,7 +289,7 @@ async def run_operator(
                     pass
 
             resolve_path = ep_cfg["resolve_path_template"].format(assignment_id=aid)
-            res_st, _ = await http_json(
+            res_st, _, _ = await http_json(
                 session,
                 "POST",
                 f"{base_url}{resolve_path}",

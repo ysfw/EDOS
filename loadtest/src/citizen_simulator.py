@@ -25,6 +25,7 @@ from typing import Any
 
 import aiohttp
 
+from common import BaseMetrics, authenticate_account, http_json
 from sim_config import (
     BoundingBox,
     get_bounding_box,
@@ -48,23 +49,13 @@ class RequestResult:
 
 
 @dataclass
-class CitizenMetrics:
-    latencies_ms: dict[str, list[float]] = field(default_factory=lambda: defaultdict(list))
-    status_counts: dict[str, dict[int, int]] = field(default_factory=lambda: defaultdict(lambda: defaultdict(int)))
-    errors: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+class CitizenMetrics(BaseMetrics):
     results: list[RequestResult] = field(default_factory=list)
     incidents_submitted: int = 0
     incidents_succeeded: int = 0
     incidents_failed: int = 0
     min_incident_id: int | None = None
     max_incident_id: int | None = None
-
-    def record_http(self, endpoint: str, status: int, elapsed_ms: float) -> None:
-        self.latencies_ms[endpoint].append(elapsed_ms)
-        self.status_counts[endpoint][status] += 1
-
-    def record_error(self, endpoint: str) -> None:
-        self.errors[endpoint] += 1
 
     def record_incident_result(
         self,
@@ -104,25 +95,7 @@ class CitizenMetrics:
         )
 
     def summary(self, *, tier: str, dispatch_mode: str, target_incidents: int, duration_s: float) -> dict[str, Any]:
-        endpoints_summary: dict[str, Any] = {}
-        all_latencies: list[float] = []
-        for ep, vals in sorted(self.latencies_ms.items()):
-            sorted_vals = sorted(vals)
-            all_latencies.extend(sorted_vals)
-            n = len(sorted_vals)
-            endpoints_summary[ep] = {
-                "count": n,
-                "avg_ms": round(sum(sorted_vals) / n, 2) if n else 0.0,
-                "p50_ms": round(_percentile(sorted_vals, 50), 2),
-                "p95_ms": round(_percentile(sorted_vals, 95), 2),
-                "p99_ms": round(_percentile(sorted_vals, 99), 2),
-                "max_ms": round(sorted_vals[-1], 2) if n else 0.0,
-                "statuses": dict(self.status_counts[ep]),
-                "errors": self.errors.get(ep, 0),
-            }
-
-        all_latencies.sort()
-        total_n = len(all_latencies)
+        overall_http, endpoints_summary = self.summarize_http()
         inc_ep = endpoints_summary.get("create_incident", {})
         ordered_results = sorted(self.results, key=lambda r: r.index)
         sample_errors = [
@@ -143,10 +116,7 @@ class CitizenMetrics:
                 "max_incident_id": self.max_incident_id,
                 "actual_duration_s": round(duration_s, 3),
                 "achieved_rps": round(self.incidents_submitted / duration_s, 2) if duration_s > 0 else 0.0,
-                "total_requests": total_n,
-                "avg_ms": round(sum(all_latencies) / total_n, 2) if total_n else 0.0,
-                "p95_ms": round(_percentile(all_latencies, 95), 2),
-                "p99_ms": round(_percentile(all_latencies, 99), 2),
+                **overall_http,
                 "create_incident_avg_ms": inc_ep.get("avg_ms", 0.0),
                 "create_incident_p95_ms": inc_ep.get("p95_ms", 0.0),
             },
@@ -154,108 +124,6 @@ class CitizenMetrics:
             "endpoints": endpoints_summary,
             "results": [asdict(r) for r in ordered_results],
         }
-
-
-def _percentile(sorted_vals: list[float], pct: float) -> float:
-    if not sorted_vals:
-        return 0.0
-    idx = min(int(round((pct / 100.0) * (len(sorted_vals) - 1))), len(sorted_vals) - 1)
-    return sorted_vals[idx]
-
-
-async def http_json(
-    session: aiohttp.ClientSession,
-    method: str,
-    url: str,
-    endpoint_label: str,
-    metrics: CitizenMetrics,
-    body: dict[str, Any] | None = None,
-    token: str | None = None,
-    timeout_s: float = 20.0,
-) -> tuple[int, dict[str, Any], float]:
-    headers = {"Content-Type": "application/json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    t0 = time.perf_counter()
-    try:
-        async with session.request(
-            method,
-            url,
-            json=body,
-            headers=headers,
-            timeout=aiohttp.ClientTimeout(total=timeout_s),
-        ) as resp:
-            raw = await resp.text()
-            elapsed_ms = (time.perf_counter() - t0) * 1000.0
-            metrics.record_http(endpoint_label, resp.status, elapsed_ms)
-            if not raw:
-                return resp.status, {}, elapsed_ms
-            try:
-                return resp.status, json.loads(raw), elapsed_ms
-            except json.JSONDecodeError:
-                return resp.status, {"raw": raw}, elapsed_ms
-    except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-        elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        metrics.record_error(endpoint_label)
-        return 0, {"error": str(exc) or exc.__class__.__name__}, elapsed_ms
-
-
-async def authenticate_citizen(
-    idx: int,
-    session: aiohttp.ClientSession,
-    base_url: str,
-    cfg: dict[str, Any],
-    password: str,
-    metrics: CitizenMetrics,
-) -> str | None:
-    cit_cfg = cfg["citizen_simulation"]
-    ep_cfg = cfg["endpoints"]
-    email = cit_cfg["email_template"].format(id=idx)
-
-    login_url = f"{base_url}{ep_cfg['login_path']}"
-    signup_url = f"{base_url}{ep_cfg['signup_path']}"
-
-    status, data, _ = await http_json(
-        session,
-        "POST",
-        login_url,
-        "auth_login",
-        metrics,
-        body={"email": email, "password": password},
-    )
-    if status == 200 and "token" in data:
-        return str(data["token"])
-
-    if status in (401, 404):
-        s_status, s_data, _ = await http_json(
-            session,
-            "POST",
-            signup_url,
-            "auth_signup",
-            metrics,
-            body={
-                "fullName": f"Citizen {idx:04d}",
-                "email": email,
-                "password": password,
-                "role": "CITIZEN",
-            },
-        )
-        if s_status in (200, 201) and "token" in s_data:
-            return str(s_data["token"])
-        if s_status == 409:
-            status2, data2, _ = await http_json(
-                session,
-                "POST",
-                login_url,
-                "auth_login",
-                metrics,
-                body={"email": email, "password": password},
-            )
-            if status2 == 200 and "token" in data2:
-                return str(data2["token"])
-
-    return None
 
 
 def random_incident_payload(
@@ -339,11 +207,22 @@ async def run_simulation(args: argparse.Namespace) -> int:
 
     connector = aiohttp.TCPConnector(limit=0, ttl_dns_cache=300)
     async with aiohttp.ClientSession(connector=connector) as session:
+        # Pre-authenticate citizen pool so signup/BCrypt cost does not skew incident latency
         auth_sem = asyncio.Semaphore(min(32, max_concurrency))
 
         async def _auth_one(cid: int) -> str | None:
             async with auth_sem:
-                return await authenticate_citizen(cid, session, base_url, cfg, args.password, metrics)
+                return await authenticate_account(
+                    idx=cid,
+                    role="CITIZEN",
+                    full_name_prefix="Citizen",
+                    email_template=cit_cfg["email_template"],
+                    session=session,
+                    base_url=base_url,
+                    endpoints_cfg=cfg["endpoints"],
+                    password=args.password,
+                    metrics=metrics,
+                )
 
         auth_results = await asyncio.gather(*[_auth_one(cid) for cid in range(cit_start, cit_end + 1)])
         tokens = [t for t in auth_results if t]
@@ -437,28 +316,35 @@ async def run_simulation(args: argparse.Namespace) -> int:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    cfg = load_simulation_config(os.environ.get("SIM_CONFIG"))
+    cfg = load_simulation_config(os.getenv("SIM_CONFIG"))
     cit_cfg = cfg["citizen_simulation"]
-    incidents_env = os.environ.get("INCIDENTS")
-    window_env = os.environ.get("WINDOW_SECONDS")
-    cit_end_env = os.environ.get("CITIZEN_END")
-    seed_env = os.environ.get("SEED")
+    default_base = os.getenv("BASE_URL", cfg["endpoints"]["default_base_url"])
+    default_tier = os.getenv("TIER", "baseline")
+    default_incidents_raw = os.getenv("INCIDENTS")
+    default_window_raw = os.getenv("WINDOW_SECONDS")
+    default_mode = os.getenv("DISPATCH_MODE")
+    default_cit_start = int(os.getenv("CITIZEN_START", "1"))
+    default_cit_end_raw = os.getenv("CITIZEN_END")
+    default_pw = os.getenv("CITIZEN_PASSWORD", cit_cfg["default_password"])
+    default_loc_mode = os.getenv("LOCATION_MODE", cit_cfg.get("location_mode", "bbox"))
+    default_conc = int(os.getenv("MAX_CONCURRENCY", str(cit_cfg.get("max_concurrency", 250))))
+    default_seed_raw = os.getenv("SEED")
 
-    p = argparse.ArgumentParser(description="EDOS Phase 2 Citizen Load-Test Generator (M5)")
-    p.add_argument("--config", default=os.environ.get("SIM_CONFIG"), help="Path to simulation_config.json")
-    p.add_argument("--base-url", default=os.environ.get("BASE_URL", cfg["endpoints"]["default_base_url"]), help="Server REST base URL")
-    p.add_argument("--tier", choices=list(cfg["tiers"].keys()), default=os.environ.get("TIER", "baseline"), help="Load test tier")
-    p.add_argument("--incidents", type=int, default=int(incidents_env) if incidents_env else None, help="Override number of incidents to report")
-    p.add_argument("--window-seconds", type=float, default=float(window_env) if window_env else None, help="Override time window in seconds")
-    p.add_argument("--dispatch-mode", choices=("uniform", "burst"), default=os.environ.get("DISPATCH_MODE"), help="Override tier dispatch mode (uniform or burst)")
-    p.add_argument("--citizen-start", type=int, default=int(os.environ.get("CITIZEN_START", "1")), help="First citizen ID (inclusive)")
-    p.add_argument("--citizen-end", type=int, default=int(cit_end_env) if cit_end_env else None, help="Last citizen ID (inclusive; defaults to citizen_start + accounts - 1)")
-    p.add_argument("--password", default=os.environ.get("CITIZEN_PASSWORD", cit_cfg["default_password"]), help="Citizen account password")
-    p.add_argument("--location-mode", choices=("bbox", "street"), default=os.environ.get("LOCATION_MODE", cit_cfg.get("location_mode", "bbox")), help="Random location generator mode (bbox or street)")
-    p.add_argument("--max-concurrency", type=int, default=int(os.environ.get("MAX_CONCURRENCY", str(cit_cfg.get("max_concurrency", 250)))), help="Max concurrent HTTP requests")
-    p.add_argument("--seed", type=int, default=int(seed_env) if seed_env else None, help="Optional PRNG seed for reproducible coordinates/severities")
-    p.add_argument("--metrics-out", default=os.environ.get("METRICS_OUT"), help="Optional path to write JSON metrics")
-    return p.parse_args(argv)
+    parser = argparse.ArgumentParser(description="EDOS Phase 2 Citizen Load-Test Generator")
+    parser.add_argument("--config", default=os.getenv("SIM_CONFIG"), help="Path to simulation_config.json")
+    parser.add_argument("--base-url", default=default_base, help="Server REST base URL")
+    parser.add_argument("--tier", default=default_tier, choices=list(cfg["tiers"].keys()), help="Load test tier")
+    parser.add_argument("--incidents", type=int, default=int(default_incidents_raw) if default_incidents_raw else None, help="Override number of incidents to report")
+    parser.add_argument("--window-seconds", type=float, default=float(default_window_raw) if default_window_raw else None, help="Override time window in seconds")
+    parser.add_argument("--dispatch-mode", choices=["uniform", "burst"], default=default_mode, help="Override tier dispatch mode (uniform or burst)")
+    parser.add_argument("--citizen-start", type=int, default=default_cit_start, help="First citizen ID (inclusive)")
+    parser.add_argument("--citizen-end", type=int, default=int(default_cit_end_raw) if default_cit_end_raw else None, help="Last citizen ID (inclusive; defaults to citizen_start + accounts - 1)")
+    parser.add_argument("--password", default=default_pw, help="Citizen account password")
+    parser.add_argument("--location-mode", choices=["bbox", "street"], default=default_loc_mode, help="Random location generator mode (bbox or street)")
+    parser.add_argument("--max-concurrency", type=int, default=default_conc, help="Max concurrent HTTP requests")
+    parser.add_argument("--seed", type=int, default=int(default_seed_raw) if default_seed_raw else None, help="Optional PRNG seed for reproducible coordinates/severities")
+    parser.add_argument("--metrics-out", default=os.getenv("METRICS_OUT"), help="Optional path to write JSON metrics")
+    return parser.parse_args(argv)
 
 
 def main() -> int:

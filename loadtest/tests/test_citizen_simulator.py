@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import citizen_simulator as cit_sim
 from sim_config import get_bounding_box, get_tier_config, load_simulation_config, resolve_graph_path
