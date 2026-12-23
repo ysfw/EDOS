@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "simulation_config.json"
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "simulation_config.json"
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,7 @@ class TierConfig:
     incidents: int
     window_seconds: int
     required: bool
+    dispatch_mode: str = "uniform"
 
 
 def load_simulation_config(path: str | Path | None = None) -> dict[str, Any]:
@@ -57,6 +58,7 @@ def get_tier_config(cfg: dict[str, Any], tier_name: str) -> TierConfig:
         incidents=int(t["incidents"]),
         window_seconds=int(t["window_seconds"]),
         required=bool(t["required"]),
+        dispatch_mode=str(t.get("dispatch_mode", "uniform")),
     )
 
 

@@ -1,24 +1,32 @@
-# EDOS Phase 2 Load-Test Simulator (Member 4)
+# EDOS Phase 2 Load-Test Simulator (Members 4 & 5)
 
-## Shared Simulation Config (`simulation_config.json`)
+## Shared Simulation Config (`config/simulation_config.json`)
 
-Both Member 4 (Operator simulator) and Member 5 (Citizen load generator) share [simulation_config.json](simulation_config.json) and [sim_config.py](sim_config.py):
+Both Member 4 (Operator simulator) and Member 5 (Citizen load generator) share [simulation_config.json](config/simulation_config.json) and [sim_config.py](src/sim_config.py):
 
 - **City area**: Fixed 2 km × 2 km land-only box in central Alexandria (`lat: 31.1950..31.2130`, `lon: 29.9280..29.9490`).
-- **Street routing**: Pre-cached OpenStreetMap road network ([alexandria_streets.json](alexandria_streets.json), 4,511 nodes / 5,199 edges) with A* shortest-path routing in [street_router.py](street_router.py) (zero external OSRM rate limits during 500–1,000 operator runs).
+- **Street routing**: Pre-cached OpenStreetMap road network ([alexandria_streets.json](config/alexandria_streets.json), 4,511 nodes / 5,199 edges) with A* shortest-path routing in [street_router.py](src/street_router.py) (zero external OSRM rate limits during 500–1,000 operator runs).
 - **Operator speed**: `120 km/h` (`33.3333 m/s`).
 - **Location updates**: every `2–3 s`.
 - **On-scene time**: `0–2 s`.
 - **Tiers**:
-  - `baseline`: 100 operators, 1,000 incidents, 5 min (`300 s`)
-  - `stress`: 500 operators, 5,000 incidents, 5 min (`300 s`)
-  - `spike`: 1,000 operators, 1,000 incidents at once, `30 s`
+  - `baseline`: 100 operators, 1,000 incidents, 5 min (`300 s`, `uniform`)
+  - `stress`: 500 operators, 5,000 incidents, 5 min (`300 s`, `uniform`)
+  - `spike`: 1,000 operators, 1,000 incidents at once (`burst`), `30 s`
 
 ## Running Locally
 
 ```bash
 pip install -r loadtest/requirements.txt
-python loadtest/operator_simulator.py --base-url http://localhost:8080 --tier baseline
+
+# Terminal 1: Operator simulator
+python loadtest/src/operator_simulator.py --base-url http://localhost:8080 --tier baseline
+
+# Terminal 2: Citizen incident generator
+python loadtest/src/citizen_simulator.py --base-url http://localhost:8080 --tier baseline
+
+# Run unit tests
+python -m unittest discover -s loadtest/tests -p "test_*.py" -v
 ```
 
 ## Multi-Machine LAN Execution (ID Range Splitting)
@@ -27,10 +35,10 @@ Run the server + MySQL on Machine 1 (`<SERVER_LAN_IP>:8080`), then split operato
 
 ```bash
 # Machine 2 (Operators 1-250)
-python loadtest/operator_simulator.py --base-url http://<SERVER_LAN_IP>:8080 --tier stress --op-start 1 --op-end 250
+python loadtest/src/operator_simulator.py --base-url http://<SERVER_LAN_IP>:8080 --tier stress --op-start 1 --op-end 250
 
 # Machine 3 (Operators 251-500)
-python loadtest/operator_simulator.py --base-url http://<SERVER_LAN_IP>:8080 --tier stress --op-start 251 --op-end 500
+python loadtest/src/operator_simulator.py --base-url http://<SERVER_LAN_IP>:8080 --tier stress --op-start 251 --op-end 500
 ```
 
 Or using Docker Compose:
@@ -38,4 +46,7 @@ Or using Docker Compose:
 ```bash
 cd loadtest
 BASE_URL=http://<SERVER_LAN_IP>:8080 TIER=stress OP_START=1 OP_END=250 docker compose up --build
+
+# Or run the citizen generator container:
+BASE_URL=http://<SERVER_LAN_IP>:8080 TIER=stress docker compose --profile citizen up --build citizen-sim
 ```

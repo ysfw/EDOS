@@ -27,25 +27,38 @@
   "citizen_simulation": {
     "email_template": "citizen.{id:04d}@edos.alex.eg",
     "default_password": "Password123!",
-    "severities": [1, 2, 3, 4, 5]
+    "accounts": 100,
+    "severities": [1, 2, 3, 4, 5],
+    "descriptions": [
+      "Multi-vehicle collision on main road",
+      "Medical emergency requiring rapid response",
+      "Structure fire alarm reported",
+      "Downed power line blocking traffic",
+      "Public safety disturbance reported"
+    ],
+    "location_mode": "bbox",
+    "max_concurrency": 250
   },
   "tiers": {
     "baseline": {
       "operators": 100,
       "incidents": 1000,
       "window_seconds": 300,
+      "dispatch_mode": "uniform",
       "required": true
     },
     "stress": {
       "operators": 500,
       "incidents": 5000,
       "window_seconds": 300,
+      "dispatch_mode": "uniform",
       "required": true
     },
     "spike": {
       "operators": 1000,
       "incidents": 1000,
       "window_seconds": 30,
+      "dispatch_mode": "burst",
       "required": false
     }
   },
