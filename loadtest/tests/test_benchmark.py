@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 import tempfile
@@ -169,6 +170,67 @@ class TestMockBenchmarkRun(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(saved["drain"]["drained"])
             self.assertEqual(saved["drain"]["admin_stats"]["avgResponseTimeSec"], 9.4)
             self.assertTrue(saved["zero_double_assignment"]["passed"])
+
+        await runner.cleanup()
+
+    async def test_local_operator_stop_file_collects_metrics(self) -> None:
+        async def handle_login(request: web.Request) -> web.Response:
+            return web.json_response({"token": "tok-op-1", "role": "OPERATOR"})
+
+        async def handle_ws(request: web.Request) -> web.WebSocketResponse:
+            ws = web.WebSocketResponse()
+            await ws.prepare(request)
+            await ws.send_json({"v": 1, "type": "connected", "timestamp": "2026-12-23T00:00:00Z", "data": {}})
+            async for _ in ws:
+                pass
+            return ws
+
+        async def handle_duty_on(request: web.Request) -> web.Response:
+            return web.json_response({"dutyStatus": "AVAILABLE"})
+
+        async def handle_duty_off(request: web.Request) -> web.Response:
+            return web.json_response({"dutyStatus": "OFF_DUTY"})
+
+        async def handle_location(request: web.Request) -> web.Response:
+            return web.json_response({"dutyStatus": "AVAILABLE"})
+
+        app = web.Application()
+        app.router.add_post("/api/auth/login", handle_login)
+        app.router.add_get("/ws", handle_ws)
+        app.router.add_post("/api/operators/duty/on", handle_duty_on)
+        app.router.add_post("/api/operators/duty/off", handle_duty_off)
+        app.router.add_put("/api/operators/location", handle_location)
+
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            metrics_out = tmp_dir / "op_metrics.json"
+            stop_file = tmp_dir / "op.stop"
+            proc = await bm._spawn_operator_process(
+                base_url=f"http://127.0.0.1:{port}",
+                ws_url=None,
+                tier="baseline",
+                op_start=1,
+                op_end=1,
+                stagger_ms=0,
+                password="Password123!",
+                metrics_out=metrics_out,
+                stop_file=stop_file,
+                config_path=None,
+            )
+            await asyncio.sleep(1.5)
+            await bm._stop_operator_process(proc, stop_file=stop_file, timeout_s=10.0)
+            self.assertEqual(proc.returncode, 0)
+            self.assertTrue(metrics_out.is_file())
+            op_metrics = json.loads(metrics_out.read_text(encoding="utf-8"))
+            self.assertGreaterEqual(op_metrics["overall"]["ws_connects"], 1)
+            self.assertIn("duty_on", op_metrics["endpoints"])
+            self.assertIn("duty_off", op_metrics["endpoints"])
 
         await runner.cleanup()
 

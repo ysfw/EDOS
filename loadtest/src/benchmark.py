@@ -294,6 +294,7 @@ async def _spawn_operator_process(
     stagger_ms: float,
     password: str,
     metrics_out: Path,
+    stop_file: Path,
     config_path: str | None,
 ) -> asyncio.subprocess.Process:
     cmd = [
@@ -313,6 +314,8 @@ async def _spawn_operator_process(
         password,
         "--metrics-out",
         str(metrics_out),
+        "--stop-file",
+        str(stop_file),
     ]
     if ws_url:
         cmd.extend(["--ws-url", ws_url])
@@ -326,11 +329,17 @@ async def _spawn_operator_process(
     return await asyncio.create_subprocess_exec(*cmd, **kwargs)
 
 
-async def _stop_operator_process(proc: asyncio.subprocess.Process, timeout_s: float = 20.0) -> None:
+async def _stop_operator_process(
+    proc: asyncio.subprocess.Process,
+    stop_file: Path | None = None,
+    timeout_s: float = 20.0,
+) -> None:
     if proc.returncode is not None:
         return
     try:
-        if os.name == "nt":
+        if stop_file is not None:
+            stop_file.write_text("stop", encoding="utf-8")
+        elif os.name == "nt":
             proc.send_signal(signal.CTRL_BREAK_EVENT)
         else:
             proc.send_signal(signal.SIGINT)
@@ -411,6 +420,7 @@ async def _execute_cycle(
 ) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any]]:
     bm_cfg = cfg["benchmark"]
     op_metrics_path = tmp_dir / f"{label}_operator_metrics.json"
+    op_stop_file = tmp_dir / f"{label}_operator.stop"
     cit_metrics_path = tmp_dir / f"{label}_citizen_metrics.json"
 
     op_proc: asyncio.subprocess.Process | None = None
@@ -425,6 +435,7 @@ async def _execute_cycle(
             stagger_ms=args.stagger_ms,
             password=args.op_password,
             metrics_out=op_metrics_path,
+            stop_file=op_stop_file,
             config_path=args.config,
         )
 
@@ -471,7 +482,7 @@ async def _execute_cycle(
     finally:
         if op_proc is not None:
             print(f"[{label}] Stopping local operator simulator ...")
-            await _stop_operator_process(op_proc)
+            await _stop_operator_process(op_proc, stop_file=op_stop_file)
 
     citizen_raw = json.loads(cit_metrics_path.read_text(encoding="utf-8"))
     citizen_summary = {
