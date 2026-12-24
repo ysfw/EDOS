@@ -58,6 +58,8 @@ The server sends text JSON frames and standard WebSocket Ping control frames. We
 | WS `4002` | Slow consumer or send timeout | Reconnect with jittered exponential backoff and hydrate again. |
 | WS `1001` | Server going away during shutdown | Reconnect with jittered exponential backoff and hydrate again. |
 | WS `1013` | Admin session cap or Operator recovery queue exhausted | Reconnect with jittered exponential backoff and hydrate again. |
+| WS `1011` | Unexpected server error while handling the session | Reconnect with jittered exponential backoff and hydrate again. |
+| WS `4500` | Heartbeat pong timeout or ping delivery failure (`SESSION_NOT_RELIABLE`) | Reconnect with jittered exponential backoff and hydrate again. |
 | WS `1006` | Abnormal disconnect, including a stalled connection or an upgrade rejection surfaced by the client | Check token validity after a failed upgrade and re-authenticate when necessary. Otherwise reconnect with jittered exponential backoff and hydrate again. |
 
 ## M3 Admin browser

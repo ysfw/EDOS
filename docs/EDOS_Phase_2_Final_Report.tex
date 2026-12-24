@@ -1,0 +1,720 @@
+\documentclass[a4paper,10pt]{article}
+
+% ==============================================================================
+% Packages (100% standard TeX Live & Overleaf compatible)
+% ==============================================================================
+\usepackage[a4paper, top=11mm, bottom=13mm, left=11mm, right=11mm, headheight=18pt, headsep=5pt, footskip=7mm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+
+\usepackage{graphicx}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{hyperref}
+
+% ==============================================================================
+% Color Palette (Slate & Royal Blue)
+% ==============================================================================
+\definecolor{NavyDark}{HTML}{0F172A}
+\definecolor{RoyalBlue}{HTML}{1E3A8A}
+\definecolor{AccentBlue}{HTML}{2563EB}
+\definecolor{SoftBlue}{HTML}{EFF6FF}
+\definecolor{BorderBlue}{HTML}{BFDBFE}
+\definecolor{SlateText}{HTML}{1E293B}
+\definecolor{MutedText}{HTML}{475569}
+\definecolor{LightSlate}{HTML}{F8FAFC}
+\definecolor{BorderSlate}{HTML}{CBD5E1}
+\definecolor{CodeBg}{HTML}{F1F5F9}
+\definecolor{DarkCodeBg}{HTML}{0F172A}
+\definecolor{GreenDark}{HTML}{065F46}
+\definecolor{GreenText}{HTML}{047857}
+\definecolor{GreenBg}{HTML}{F0FDF4}
+\definecolor{GreenBorder}{HTML}{10B981}
+\definecolor{AmberDark}{HTML}{92400E}
+\definecolor{AmberText}{HTML}{B45309}
+\definecolor{AmberBg}{HTML}{FFFBEB}
+\definecolor{AmberBorder}{HTML}{D97706}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=AccentBlue,
+  urlcolor=AccentBlue,
+  pdftitle={EDOS Phase 2 Final Technical Report},
+  pdfauthor={Yousef Walid, Ali Amr, Eyad Amr, Hany Ayman, Abdelrahman Mohamed}
+}
+
+\color{SlateText}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3.5pt}
+\setlength{\fboxsep}{1.2pt}
+
+% Inline code macros: \ic for short tokens, \code for wrappable code/paths
+\newcommand{\ic}[1]{\colorbox{CodeBg}{\texttt{\scriptsize #1}}}
+\newcommand{\code}[1]{\texttt{\scriptsize #1}}
+
+% ==============================================================================
+% Section Styling
+% ==============================================================================
+\newcommand{\secbadge}[1]{%
+  \colorbox{AccentBlue}{\textcolor{white}{\bfseries\footnotesize\hspace{2.5pt}#1\hspace{2.5pt}}}\hspace{5pt}%
+}
+\titleformat{\section}
+  {\normalsize\bfseries\color{NavyDark}}
+  {\secbadge{\thesection}}{0pt}{}
+  [\vspace{-1.5pt}{\color{AccentBlue}\titlerule[1.2pt]}]
+\titlespacing*{\section}{0pt}{7pt}{4pt}
+
+\titleformat{\subsection}
+  {\small\bfseries\color{RoyalBlue}}
+  {\thesubsection}{6pt}{}
+\titlespacing*{\subsection}{0pt}{5pt}{2.5pt}
+
+% ==============================================================================
+% Header & Footer
+% ==============================================================================
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{BorderSlate}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrulewidth}{0.4pt}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{BorderSlate}\leaders\hrule height \footrulewidth\hfill}}
+\fancyhead[L]{\scriptsize\bfseries\color{MutedText} EDOS --- Phase 2 Final Technical Report}
+\fancyhead[R]{\scriptsize\bfseries\color{MutedText}\rightmark}
+\fancyfoot[L]{\scriptsize\color{MutedText} EDOS --- Smart Emergency Dispatch Optimization System}
+\fancyfoot[R]{\scriptsize\color{MutedText} Page \thepage\ of 6}
+
+\fancypagestyle{firstpage}{
+  \fancyhf{}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\footrulewidth}{0.4pt}
+  \renewcommand{\footrule}{\hbox to\headwidth{\color{BorderSlate}\leaders\hrule height \footrulewidth\hfill}}
+  \fancyfoot[L]{\scriptsize\color{MutedText} EDOS --- Smart Emergency Dispatch Optimization System}
+  \fancyfoot[R]{\scriptsize\color{MutedText} Page \thepage\ of 6}
+}
+
+% ==============================================================================
+% TColorBox Styles & SQL Listings
+% ==============================================================================
+\newtcolorbox{calloutbox}[2][]{
+  enhanced,
+  colback=LightSlate,
+  colframe=BorderSlate,
+  borderline west={2.8pt}{0pt}{AccentBlue},
+  boxrule=0.6pt,
+  arc=3pt,
+  left=6pt, right=6pt, top=4.5pt, bottom=4.5pt,
+  before skip=0pt, after skip=3pt,
+  title={\footnotesize\bfseries\color{NavyDark} #2},
+  colbacktitle=LightSlate,
+  attach title to upper={\par\vspace{1.5pt}},
+  fontupper=\footnotesize,
+  #1
+}
+
+\newtcolorbox{greenbox}[1]{
+  enhanced,
+  colback=GreenBg,
+  colframe=GreenBorder!45!white,
+  borderline west={2.8pt}{0pt}{GreenBorder},
+  boxrule=0.6pt,
+  arc=3pt,
+  left=6pt, right=6pt, top=4.5pt, bottom=4.5pt,
+  before skip=0pt, after skip=3pt,
+  title={\footnotesize\bfseries\color{GreenDark} #1},
+  colbacktitle=GreenBg,
+  attach title to upper={\par\vspace{1.5pt}},
+  fontupper=\footnotesize
+}
+
+\newtcolorbox{amberbox}[1]{
+  enhanced,
+  colback=AmberBg,
+  colframe=AmberBorder!50!white,
+  borderline west={2.8pt}{0pt}{AmberBorder},
+  boxrule=0.6pt,
+  arc=3pt,
+  left=6pt, right=6pt, top=4.5pt, bottom=4.5pt,
+  before skip=0pt, after skip=3pt,
+  title={\footnotesize\bfseries\color{AmberDark} #1},
+  colbacktitle=AmberBg,
+  attach title to upper={\par\vspace{1.5pt}},
+  fontupper=\footnotesize
+}
+
+\newtcolorbox{formulabox}{
+  enhanced,
+  colback=SoftBlue,
+  colframe=BorderBlue,
+  borderline west={3pt}{0pt}{AccentBlue},
+  boxrule=0.6pt,
+  arc=3pt,
+  left=6pt, right=6pt, top=4pt, bottom=4pt,
+  before skip=3pt, after skip=4pt,
+  halign=center,
+  fontupper=\footnotesize\bfseries\color{RoyalBlue}
+}
+
+\newtcolorbox{figframe}{
+  enhanced,
+  colback=white,
+  colframe=BorderSlate,
+  boxrule=0.6pt,
+  arc=3pt,
+  left=4pt, right=4pt, top=4pt, bottom=3pt,
+  before skip=3pt, after skip=4pt,
+  halign=center
+}
+
+\lstdefinelanguage{MySQL}{
+  keywords={CREATE, OR, REPLACE, VIEW, SELECT, FROM, LEFT, JOIN, ON, AS, WHERE, ORDER, BY, ASC, DESC, LIMIT, ALTER, TABLE, ADD, COLUMN, GENERATED, ALWAYS, STORED, KEY, INTERVAL, MINUTE, CASE, WHEN, IS, NULL, THEN, ELSE, END, COALESCE, SUM, COUNT, ROUND, NULLIF, IN, TIMESTAMPDIFF, MICROSECOND, DATETIME},
+  sensitive=false,
+  morecomment=[l]{--},
+  morestring=[b]'
+}
+
+\lstset{
+  language=MySQL,
+  basicstyle=\ttfamily\fontsize{6.6}{8.4}\selectfont\color{white},
+  keywordstyle=\color{cyan!55!white}\bfseries,
+  commentstyle=\color{gray!65!white}\itshape,
+  stringstyle=\color{green!55!white},
+  backgroundcolor=\color{DarkCodeBg},
+  frame=single,
+  rulecolor=\color{DarkCodeBg},
+  frameround=tttt,
+  xleftmargin=3pt, xrightmargin=3pt,
+  aboveskip=3pt, belowskip=4pt,
+  breaklines=true,
+  showstringspaces=false
+}
+
+% Compact lists
+\setlist[itemize]{leftmargin=11pt, itemsep=1.5pt, topsep=1.5pt, parsep=0pt}
+\setlist[enumerate]{leftmargin=13pt, itemsep=1.5pt, topsep=1.5pt, parsep=0pt}
+
+% Table defaults
+\renewcommand{\arraystretch}{1.18}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% ==============================================================================
+% DOCUMENT START
+% ==============================================================================
+\begin{document}
+\thispagestyle{firstpage}
+
+% ------------------------------------------------------------------------------
+% PAGE 1: Hero, KPIs, Architecture Diagram & Core Schema
+% ------------------------------------------------------------------------------
+\begin{tcolorbox}[
+  enhanced,
+  interior style={left color=NavyDark, right color=RoyalBlue},
+  colframe=NavyDark,
+  arc=5pt,
+  left=10pt, right=10pt, top=8pt, bottom=7pt,
+  before skip=0pt, after skip=5pt,
+  boxrule=0pt
+]
+  {\fontsize{6.8}{8}\selectfont\bfseries\color{cyan!45!white} ALEXANDRIA UNIVERSITY $\cdot$ FACULTY OF ENGINEERING $\cdot$ DATABASE SYSTEMS COURSE PROJECT (PART A)}\\[2pt]
+  {\fontsize{13.5}{15.5}\selectfont\bfseries\color{white} Smart Emergency Dispatch Optimization System (EDOS)}\\[2pt]
+  {\fontsize{7.8}{9.5}\selectfont\color{blue!15!white} Phase 2 Final Technical Report --- Database Architecture, Real-Time WebSockets, Client Applications, Load Testing \& Indexing Decisions}\\[5pt]
+  {\color{white!25!RoyalBlue}\hrule height 0.5pt}\vspace{4pt}
+  {\fontsize{7.1}{8.5}\selectfont\color{white}
+    \textbf{Team:} Yousef Walid $\cdot$ Ali Amr $\cdot$ Eyad Amr $\cdot$ Hany Ayman $\cdot$ Abdelrahman Mohamed
+    \hfill
+    \textbf{Stack:} MySQL 8.0 $\cdot$ Spring Boot 3.4 (JDBC) $\cdot$ Angular 21 $\cdot$ Expo RN $\cdot$ Python \texttt{asyncio}
+  }
+\end{tcolorbox}
+
+\noindent
+\begin{minipage}[t]{0.242\textwidth}\vspace{0pt}
+  \begin{tcolorbox}[enhanced, colback=LightSlate, colframe=BorderSlate, borderline north={2.4pt}{0pt}{GreenBorder}, arc=3pt, left=3pt, right=3pt, top=3.5pt, bottom=3.5pt, before skip=0pt, after skip=2pt, halign=center, boxrule=0.5pt]
+    {\fontsize{10.5}{12}\selectfont\bfseries\color{NavyDark} 7,000 / 7,000}\\[-1pt]
+    {\fontsize{6.1}{7.2}\selectfont\color{MutedText} LOAD-TEST INCIDENTS RESOLVED}
+  \end{tcolorbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.242\textwidth}\vspace{0pt}
+  \begin{tcolorbox}[enhanced, colback=LightSlate, colframe=BorderSlate, borderline north={2.4pt}{0pt}{GreenBorder}, arc=3pt, left=3pt, right=3pt, top=3.5pt, bottom=3.5pt, before skip=0pt, after skip=2pt, halign=center, boxrule=0.5pt]
+    {\fontsize{10.5}{12}\selectfont\bfseries\color{NavyDark} 0 Violations}\\[-1pt]
+    {\fontsize{6.1}{7.2}\selectfont\color{MutedText} DOUBLE-ASSIGNMENT CHECKS}
+  \end{tcolorbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.242\textwidth}\vspace{0pt}
+  \begin{tcolorbox}[enhanced, colback=LightSlate, colframe=BorderSlate, borderline north={2.4pt}{0pt}{AccentBlue}, arc=3pt, left=3pt, right=3pt, top=3.5pt, bottom=3.5pt, before skip=0pt, after skip=2pt, halign=center, boxrule=0.5pt]
+    {\fontsize{10.5}{12}\selectfont\bfseries\color{NavyDark} 1,000 Ops}\\[-1pt]
+    {\fontsize{6.1}{7.2}\selectfont\color{MutedText} CONCURRENT WS CONNECTIONS}
+  \end{tcolorbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.242\textwidth}\vspace{0pt}
+  \begin{tcolorbox}[enhanced, colback=LightSlate, colframe=BorderSlate, borderline north={2.4pt}{0pt}{AccentBlue}, arc=3pt, left=3pt, right=3pt, top=3.5pt, bottom=3.5pt, before skip=0pt, after skip=2pt, halign=center, boxrule=0.5pt]
+    {\fontsize{10.5}{12}\selectfont\bfseries\color{NavyDark} 133$\times$ Faster}\\[-1pt]
+    {\fontsize{6.1}{7.2}\selectfont\color{MutedText} EXPLAIN DISPATCH QUERY}
+  \end{tcolorbox}
+\end{minipage}
+
+\section{System Overview \& End-to-End Architecture}
+\footnotesize
+EDOS connects \textbf{Citizens} (reporting emergencies with GPS coordinates, severity 1--5, and description), \textbf{Operators} (rapid-response units dispatched automatically with no accept step), and \textbf{Admins} (monitoring all incidents and units live alongside SQL-computed statistics). Every table, constraint, trigger, stored procedure, transaction, and analytics view is hand-authored in raw MySQL 8 SQL with Spring JDBC---no ORM-generated schema is used. This report extends our Phase 1 design notes with the Phase 2 real-time WebSocket layer, mobile and web clients, LAN load-test results (Baseline, Stress, and Bonus Spike), and query-indexing decisions.
+
+\begin{figframe}
+\begin{tikzpicture}[
+  x=1mm, y=1mm,
+  box/.style={draw, rounded corners=3pt, line width=0.7pt, align=center, font=\fontsize{6.5}{7.8}\selectfont},
+  arrow/.style={<->, >=Latex, line width=0.8pt}
+]
+  % Left clients
+  \node[box, fill=SoftBlue, draw=AccentBlue, minimum width=46mm, minimum height=11.5mm] (mob) at (23, 28)
+    {\textbf{\color{RoyalBlue}Mobile App (React Native / Expo)}\\Citizen: report + live status\\Operator: 2.5s GPS, OSM+OSRM};
+  \node[box, fill=GreenBg, draw=GreenBorder, minimum width=46mm, minimum height=11mm] (web) at (23, 15.5)
+    {\textbf{\color{GreenDark}Admin Web Map (Angular 21)}\\Leaflet/OSM live map + WS feed\\SQL Statistics Panel (15m / 1h / All)};
+  \node[box, fill=AmberBg, draw=AmberBorder, minimum width=46mm, minimum height=11.5mm] (lt) at (23, 3)
+    {\textbf{\color{AmberDark}Load-Test Suite (Python asyncio)}\\100--1,000 concurrent ops (A* OSM)\\1k--5k incidents $\cdot$ LAN range split};
+
+  % Center server container
+  \draw[fill=LightSlate, draw=NavyDark, rounded corners=4pt, line width=0.9pt] (62, -2.5) rectangle (116, 33.5);
+  \fill[NavyDark, rounded corners=3pt] (62, 28.2) rectangle (116, 33.5);
+  \node[font=\fontsize{7.2}{8}\selectfont\bfseries\color{white}] at (89, 30.8) {Spring Boot 3.4 / Java 21 Server};
+  \node[box, fill=white, draw=BorderSlate, minimum width=50mm, minimum height=7.4mm] (rest) at (89, 23.2)
+    {\textbf{REST Controllers + JwtAuthFilter}\\All writes via REST $\cdot$ 201 PENDING async};
+  \node[box, fill=SoftBlue, draw=AccentBlue!60!white, minimum width=50mm, minimum height=7.4mm] (disp) at (89, 14.5)
+    {\textbf{\color{RoyalBlue}Async DispatchService Drainer}\\dispatchDrainExecutor + 5s sweep};
+  \node[box, fill=GreenBg, draw=GreenBorder!70!white, minimum width=50mm, minimum height=7.6mm] (ws) at (89, 5.5)
+    {\textbf{\color{GreenDark}Raw WebSocket Hub (/ws)}\\500ms LocationBatcher $\cdot$ 4001/4002};
+
+  % Right MySQL container
+  \draw[fill=LightSlate, draw=RoyalBlue, rounded corners=4pt, line width=0.9pt] (131, -2.5) rectangle (184, 33.5);
+  \fill[RoyalBlue, rounded corners=3pt] (131, 28.2) rectangle (184, 33.5);
+  \node[font=\fontsize{7.2}{8}\selectfont\bfseries\color{white}] at (157.5, 30.8) {MySQL 8.0 (100\% Raw SQL)};
+  \node[align=left, anchor=north west, font=\fontsize{6.2}{7.6}\selectfont\color{SlateText}] at (132.5, 27.3) {
+    \textbf{$\bullet$ 6 Tables (InnoDB, SRID 4326)}\\
+    \hspace{4pt}users, citizens, operators, locations,\\
+    \hspace{4pt}incidents (+ priority\_key), assignments\\[2pt]
+    \textbf{$\bullet$ DB-Enforced Invariants}\\
+    \hspace{4pt}uq\_assignments\_incident, virtual\\
+    \hspace{4pt}uq\_active\_operator, 3 guard triggers\\[2pt]
+    \textbf{$\bullet$ 6 Procedures \& 3 Views}\\
+    \hspace{4pt}sp\_dispatch\_next (SKIP LOCKED)\\
+    \hspace{4pt}v\_incident\_response\_metrics, util.
+  };
+
+  % Arrows
+  \draw[arrow, AccentBlue] (mob.east) -- (62, 22);
+  \draw[arrow, AccentBlue] (web.east) -- (62, 15.5);
+  \draw[arrow, AccentBlue] (lt.east) -- (62, 9);
+  \node[font=\fontsize{6}{7}\selectfont\bfseries\color{RoyalBlue}, align=center] at (54, 24.5) {REST+WS};
+  \node[font=\fontsize{6}{7}\selectfont\bfseries\color{RoyalBlue}, align=center] at (54, 17.5) {/api + /ws};
+  \node[font=\fontsize{6}{7}\selectfont\bfseries\color{RoyalBlue}, align=center] at (54, 5.5) {JWT Auth};
+
+  \draw[arrow, MutedText] (116, 15.5) -- (131, 15.5);
+  \node[font=\fontsize{6}{7}\selectfont\bfseries\color{SlateText}, align=center] at (123.5, 19) {Spring\\JDBC};
+  \node[font=\fontsize{5.6}{6.5}\selectfont\color{MutedText}] at (123.5, 12.2) {HikariCP};
+\end{tikzpicture}
+\vspace{1pt}
+{\fontsize{6.6}{7.8}\selectfont\itshape\color{MutedText} Figure 1. End-to-end Phase 2 EDOS architecture: REST writes, asynchronous dispatch draining, raw WebSocket push, and MySQL 8 concurrency enforcement.}
+\end{figframe}
+
+\section{Core Database Schema \& EER Foundation (Phase 1 Extended)}
+Four principles shape the 6-table schema (\code{migrations/001\_initial\_schema.sql}): \textbf{(1)} enforce zero double assignment and role disjointness declaratively inside InnoDB; \textbf{(2)} isolate high-frequency GPS writes (170--500 writes/sec in Stress/Spike) from dispatch locks; \textbf{(3)} keep controlled status columns (\code{incidents.status}, \code{operators.duty\_status}) synchronized atomically inside stored procedures; and \textbf{(4)} retain all completed records with millisecond timestamps (\code{DATETIME(3)}) for Phase 2 analytics.
+
+\begin{figframe}
+  \includegraphics[width=0.92\linewidth, height=37mm, keepaspectratio]{Images/schema_alternative_look.png}\\[2pt]
+  {\fontsize{6.6}{7.8}\selectfont\itshape\color{MutedText} Figure 2. Physical MySQL 8 relational schema: disjoint partial user specialization, isolated 1:1 GPS telemetry, and virtual active-operator uniqueness.}
+\end{figframe}
+
+\vspace{-1pt}
+{\fontsize{6.7}{8.0}\selectfont
+\begin{tabularx}{\textwidth}{|L{28mm}|L{62mm}|Y|}
+\hline
+\rowcolor{NavyDark}\color{white}\textbf{Table} & \color{white}\textbf{Primary Key, Columns \& Constraints} & \color{white}\textbf{Design Rationale} \\
+\hline
+\texttt{users} & PK \texttt{user\_id}; \texttt{full\_name}, \texttt{email} (UK), \texttt{password\_hash}, \texttt{role} (ENUM), \texttt{UNIQUE(user\_id, role)} & Centralizes auth without unused demographics (\texttt{D03}); avoids empty admin junction tables via disjoint partial specialization (\texttt{D01}). \\
+\hline
+\rowcolor{LightSlate}\texttt{citizens} & PK \texttt{citizen\_id}; \texttt{user\_role} (\texttt{CHECK='CITIZEN'}), composite FK to \texttt{users(user\_id, role)} & Declarative DDL role disjointness (\texttt{ON UPDATE/DELETE RESTRICT}): prevents non-citizens from reporting incidents (\texttt{D02}). \\
+\hline
+\texttt{operators} & PK \texttt{operator\_id}; \texttt{user\_role} (\texttt{CHECK='OPERATOR'}), \texttt{duty\_status} (\texttt{OFF\_DUTY|AVAILABLE|ON\_MISSION}) & Indexed 3-state ENUM enables direct \texttt{AVAILABLE} lookups without anti-joining \texttt{assignments} and blocks contradictory states (\texttt{D07}). \\
+\hline
+\rowcolor{LightSlate}\texttt{operator\_current\_ locations} & PK \texttt{operator\_id}; \texttt{coordinates} (\texttt{POINT SRID 4326}, \texttt{SPATIAL INDEX}), \texttt{updated\_at} & Isolates frequent GPS upserts from dispatch row locks; $O(1)$ lookup with explicit \texttt{updated\_at} heartbeat refresh (\texttt{D08}, \texttt{D09}). \\
+\hline
+\texttt{incidents} & PK \texttt{incident\_id}; \texttt{citizen\_id} (1:N), \texttt{location} (SRID 4326), \texttt{severity} (1--5), \texttt{status}, \texttt{created\_at}, \texttt{priority\_key} & 1:N preserves exact load-test counts (\texttt{D04}); Phase 2 adds \texttt{priority\_key} for covering-index dispatch sorting (\texttt{D15}). \\
+\hline
+\rowcolor{LightSlate}\texttt{assignments} & PK \texttt{assignment\_id}; \texttt{incident\_id} (UK), \texttt{operator\_id}, timestamps, \texttt{active\_operator\_id} (VIRTUAL UK) & 1:1 linear mission binding with timeline \texttt{CHECK}s and storage-level single-active-operator enforcement (\texttt{D05}, \texttt{D06}). \\
+\hline
+\end{tabularx}}
+
+% ------------------------------------------------------------------------------
+% PAGE 2: Concurrency Control, Priority Aging & Real-Time Architecture
+% ------------------------------------------------------------------------------
+\newpage
+\markright{Concurrency Control, Priority Aging \& Real-Time Design}
+
+\section{Preventing Double Assignment \& Priority Aging}
+\noindent
+\begin{minipage}[t]{0.49\textwidth}\vspace{0pt}
+\begin{calloutbox}{Layer 1: Storage Constraints \& In-Memory Triggers}
+\begin{itemize}
+  \item \textbf{Incident uniqueness:} \code{UNIQUE KEY uq\_assignments\_incident (incident\_id)} guarantees in InnoDB that no incident ever receives two operators (Error \ic{1062}).
+  \item \textbf{Active operator uniqueness:} Virtual column \code{active\_operator\_id = CASE WHEN resolved\_at IS NULL THEN operator\_id ELSE NULL END} with \code{UNIQUE KEY uq\_active\_operator} uses MySQL's multiple-\code{NULL} rule to block concurrent active missions while preserving unlimited history.
+  \item \textbf{Lifecycle triggers (\code{003\_triggers.sql}):} Three zero-I/O \code{BEFORE UPDATE} triggers enforce forward-only transitions (\code{PENDING}$\to$\code{ASSIGNED}$\to$\code{ARRIVED}$\to$\code{RESOLVED}), block \code{OFF\_DUTY}$\leftrightarrow$\code{ON\_MISSION} jumps, and freeze assignment bindings/timestamps.
+\end{itemize}
+\end{calloutbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\vspace{0pt}
+\begin{calloutbox}{Layer 2: READ COMMITTED + Single-Row SKIP LOCKED}
+\begin{itemize}
+  \item \textbf{Why naive locking fails:} In MySQL 8, \code{ORDER BY <expr> LIMIT 1 FOR UPDATE SKIP LOCKED} locks every scanned row before filesorting, starving concurrent workers.
+  \item \textbf{Split read-then-lock (\code{sp\_dispatch\_next}):} Under \code{READ COMMITTED}, a non-locking \code{LIMIT v\_offset, 1} query selects the candidate, then a single-row PK \code{FOR UPDATE SKIP LOCKED} claims it (advancing \code{v\_offset} on contention, up to 200 attempts).
+  \item \textbf{Deadlock-free lock order:} Always locks \code{incidents} before \code{operators}. Verified in Phase 1 with \textbf{60/60} simultaneous SQL calls (\ic{305 ms}) and \textbf{60/60} simultaneous API bursts (\ic{0} violations).
+\end{itemize}
+\end{calloutbox}
+\end{minipage}
+
+\begin{formulabox}
+  Effective Priority Formula:\quad $P_{\mathrm{eff}} = (10 \times \mathrm{severity}) + \left(10 \times \dfrac{\mathrm{waiting\_seconds}}{60}\right)$ \quad $|$ \quad Tie-break: oldest \texttt{created\_at} $\rightarrow$ lowest \texttt{incident\_id}
+\end{formulabox}
+
+Base scores span \textbf{10} (severity 1) to \textbf{50} (severity 5) and grow at \textbf{+10 pts/min} (one severity tier per minute). Under the 5-minute Stress backlog, a severity-1 incident overtakes a new severity-2 incident after \ic{1.0 min} and overtakes a new severity-5 incident after \ic{4.0 min}---preventing starvation while preserving immediate urgency and non-preemptive missions.
+
+\section{Phase 2 Real-Time WebSocket \& Async Dispatch Architecture}
+Phase 2 extends the REST core with a push-only real-time layer (\code{backend/src/main/java/com/edos/realtime/}, contract in \code{docs/websocket-contract.md}) engineered to sustain \textbf{1,000+ concurrent operators} and live Admin browsers without degrading REST latency or database connection pools.
+
+\noindent
+\begin{minipage}[t]{0.49\textwidth}\vspace{0pt}
+\begin{calloutbox}{Wire Protocol, Auth \& Security Boundaries (\code{D16}, \code{D17})}
+\begin{itemize}
+  \item \textbf{Raw WebSockets (\ic{/ws}) over STOMP/SockJS:} Minimal framing overhead and native support across Angular, React Native, and Python \code{websockets}.
+  \item \textbf{Versioned 4-field JSON envelope:} Every frame carries \code{\{ v: 1, type, timestamp, data \}} with camelCase fields and \code{lat}/\code{lon} coordinates.
+  \item \textbf{Handshake JWT validation:} \code{JwtAuthFilter} verifies \code{Authorization: Bearer} (Python/mobile) or \code{?token=} (browsers) during HTTP upgrade, rejecting bad tokens with \textbf{HTTP 401} before session allocation. REST rejects query tokens; access logs omit query strings.
+  \item \textbf{REST-only writes:} Zero client-to-server WS mutations; stored procedures remain the single transactional source of truth.
+\end{itemize}
+\end{calloutbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\vspace{0pt}
+\begin{calloutbox}{Async Draining, Backpressure \& Recovery (\code{D18})}
+\begin{itemize}
+  \item \textbf{Decoupled dispatch drainer:} \code{POST /api/incidents} returns \code{201 PENDING} immediately and wakes \code{dispatchDrainExecutor} (backed by a \code{5 s} \code{@Scheduled} sweep). Rollback to REST-only mode takes one flag (\code{WS\_ENABLED=false}).
+  \item \textbf{Slow-consumer isolation:} Per-session bounded outbound queues evict stalled clients with \code{WS 4002} so slow browsers never stall dispatch or other sockets.
+  \item \textbf{Location batching:} \code{AdminLocationBatcher} coalesces GPS updates from up to 1,000 operators into batched \code{500 ms} frames (suppressing off-duty units).
+  \item \textbf{Session \& reconnect lifecycle:} ``Latest connection wins'' (\code{WS 4001}) closes zombie Operator/Citizen sockets while Admins allow multi-tab viewing. On Operator reconnect, \code{operatorHydrationExecutor} queries \code{uq\_active\_operator} (\code{const} lookup) and pushes \code{assignment\_pushed} (restoring \code{ARRIVED} with \code{dispatchDistanceM: null}).
+\end{itemize}
+\end{calloutbox}
+\end{minipage}
+
+\subsection*{WebSocket Event Contract \& Routing Matrix}
+{\fontsize{6.8}{8.1}\selectfont
+\begin{tabularx}{\textwidth}{|L{36mm}|L{33mm}|Y|}
+\hline
+\rowcolor{NavyDark}\color{white}\textbf{Event Type} & \color{white}\textbf{Recipients} & \color{white}\textbf{Trigger \& Key Payload Semantics} \\
+\hline
+\texttt{connected} & Connecting client & Sent immediately after handshake with \texttt{\{ userId, role \}}; triggers client hydration. \\
+\hline
+\rowcolor{LightSlate}\texttt{assignment\_pushed} & Assigned Operator & Pushed live on dispatch (\texttt{status: ASSIGNED}, \texttt{dispatchDistanceM}) or on reconnect recovery (\texttt{ASSIGNED|ARRIVED}, \texttt{dispatchDistanceM: null}). Zero accept step. \\
+\hline
+\texttt{incident\_created} & All Admins & Pushed on \texttt{POST /api/incidents} with \texttt{status: PENDING}, coordinates, severity, description, \texttt{createdAt}. \\
+\hline
+\rowcolor{LightSlate}\texttt{incident\_updated} & All Admins + reporting Citizen & Pushed on \texttt{ASSIGNED}, \texttt{ARRIVED}, and \texttt{RESOLVED} (routed to citizen via \texttt{i.citizen\_id} added to stored procedure outputs). \\
+\hline
+\texttt{operator\_status\_changed} & All Admins & Pushed on \texttt{OFF\_DUTY} / \texttt{AVAILABLE} / \texttt{ON\_MISSION} transitions; clients preserve last-known coordinates when \texttt{lat}/\texttt{lon} are \texttt{null}. \\
+\hline
+\rowcolor{LightSlate}\texttt{operator\_locations\_batch} & All Admins & Coalesced 500 ms tick carrying \texttt{updates: [\{ operatorId, lat, lon, updatedAt \}]} for active on-duty units. \\
+\hline
+\end{tabularx}}
+
+\vspace{4pt}
+\begin{greenbox}{1,000-Operator Real-Time Overhead Benchmark (Verified on Local MySQL 8.0.46)}
+With \textbf{1,000 live operator WebSockets} + a cross-origin Admin browser connected and \textbf{200 incidents submitted over 10 s}: REST \code{p95} latency increased by only \textbf{1.38\%} (\code{23.56 ms} $\rightarrow$ \code{23.89 ms}, well within our 15\% budget), HikariCP pending connections stayed at \textbf{0} across every sample, a deliberately stalled Admin socket triggered exactly \textbf{1} clean \code{4002} slow-consumer eviction, server logs showed zero \code{TEXT\_FULL\_WRITING} errors or leaked tokens, all \textbf{4} SQL invariant checks reported \textbf{0} violations, and all \textbf{69/69} automated backend tests pass.
+\end{greenbox}
+
+% ------------------------------------------------------------------------------
+% PAGE 3: Client Applications & Live Admin Dashboard
+% ------------------------------------------------------------------------------
+\newpage
+\markright{Client Applications: Mobile App \& Admin Live Map}
+
+\section{Client Applications \& SQL Analytics}
+\noindent
+\begin{minipage}[t]{0.49\textwidth}\vspace{0pt}
+\begin{calloutbox}{Mobile App (\code{mobile/} --- React Native / Expo)}
+One unified mobile application serves \textbf{Citizen} and \textbf{Operator} roles (blocking \code{ADMIN} logins) and matches 100\% of all 13 REST endpoints and WS schemas:
+\begin{itemize}
+  \item \textbf{Citizen Role:} Sign up/login, foreground GPS with draggable Leaflet/OpenStreetMap pin fallback, severity 1--5 picker, description (1--500 chars), and live status tracking via \code{GET /api/incidents/mine} + \code{incident\_updated} merged monotonically (\code{PENDING} $<$ \code{ASSIGNED} $<$ \code{ARRIVED} $<$ \code{RESOLVED}, \code{D13}).
+  \item \textbf{Operator Role:} Cold-start duty hydration (\code{GET /api/operators/duty}), connect-first WS before \code{POST /duty/on}, non-overlapping \textbf{2.5 s} \code{PUT /location} loop with screen keep-awake, and \textbf{zero-accept} live \code{assignment\_pushed} handling (idempotent by \code{assignmentId} with chained-dispatch guards).
+  \item \textbf{Free Map \& Routing:} Embedded Leaflet 1.9.4 + OpenStreetMap tiles + OSRM driving route (\code{router.project-osrm.org}) with automatic dashed straight-line Haversine fallback. Strictly sequential \code{Arrived} $\rightarrow$ \code{Resolved} transitions.
+  \item \textbf{Safety \& Demo Tooling:} Two-layer logout guard calls \code{POST /duty/off} and aborts on \code{409} (\code{D14}); \code{4001} triggers local eviction without calling \code{/duty/off}; collapsible \textbf{Demo GPS Override} panel stages exact coordinates for the video edge cases.
+\end{itemize}
+\end{calloutbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\vspace{0pt}
+\begin{calloutbox}{Admin Web Map \& SQL Stats (\code{frontend/} --- Angular 21)}
+Seeded Admin accounts sign in to a single live Alexandria map dashboard (\textbf{no admin management screen}) built with Leaflet 1.9.4 + OpenStreetMap tiles:
+\begin{itemize}
+  \item \textbf{Live Fleet \& Incident Map:} Hydrates from \code{/api/admin/operators} and \code{/api/admin/incidents?limit=5000} and streams live \code{incident\_created}, \code{incident\_updated}, \code{operator\_status\_changed} (preserving coordinates on \code{null}), and \code{operator\_locations\_batch} updates with status filters (\code{Resolved}, \code{Off-duty}) and a live WS status badge.
+  \item \textbf{100\% SQL-Backed Statistics Panel:} Polls \code{GET /api/admin/stats?windowMinutes=15|60|0} backed directly by raw MySQL views in \code{migrations/005\_admin\_stats\_views.sql} (zero frontend aggregation):
+  \begin{itemize}
+    \item \code{v\_incident\_response\_metrics}: microsecond-precision \code{response\_time\_sec} (\code{arrived\_at - created\_at}) and \code{dispatch\_latency\_sec} (\code{assigned\_at - created\_at}).
+    \item \code{v\_admin\_unit\_utilization}: live on-duty utilization \code{100.0 * ON\_MISSION / NULLIF(AVAILABLE + ON\_MISSION, 0)} with \code{COALESCE(..., 0.0)}.
+    \item \code{AdminService.getStats()}: computes SQL \code{AVG}/\code{MIN}/\code{MAX} response time, avg dispatch delay, and incidents/hour rate.
+  \end{itemize}
+\end{itemize}
+\end{calloutbox}
+\end{minipage}
+
+\subsection*{SQL Analytics Views (\code{migrations/005\_admin\_stats\_views.sql})}
+\begin{lstlisting}
+CREATE OR REPLACE VIEW v_incident_response_metrics AS
+SELECT i.incident_id, i.status, i.severity, i.created_at, a.assigned_at, a.arrived_at, a.resolved_at,
+       TIMESTAMPDIFF(MICROSECOND, i.created_at, a.assigned_at) / 1000000.0 AS dispatch_latency_sec,
+       TIMESTAMPDIFF(MICROSECOND, i.created_at, a.arrived_at)  / 1000000.0 AS response_time_sec
+FROM incidents i LEFT JOIN assignments a ON a.incident_id = i.incident_id;
+
+CREATE OR REPLACE VIEW v_admin_unit_utilization AS
+SELECT COUNT(*) AS total_operators,
+       COALESCE(SUM(duty_status = 'OFF_DUTY'), 0)   AS off_duty_operators,
+       COALESCE(SUM(duty_status = 'AVAILABLE'), 0)  AS available_operators,
+       COALESCE(SUM(duty_status = 'ON_MISSION'), 0) AS on_mission_operators,
+       COALESCE(ROUND(100.0 * SUM(duty_status = 'ON_MISSION')
+         / NULLIF(SUM(duty_status IN ('AVAILABLE', 'ON_MISSION')), 0), 2), 0.0) AS utilization_pct
+FROM operators;
+\end{lstlisting}
+
+\subsection*{Live Deployed Admin Dashboard Verification}
+\begin{figframe}
+  \includegraphics[width=0.96\linewidth, height=84mm, keepaspectratio]{Images/admin_web_map_live.png}\\[3pt]
+  {\fontsize{6.6}{7.8}\selectfont\itshape\color{MutedText} Figure 3. Live capture of the Angular Admin Dashboard connected over WSS to the deployed EDOS backend (\texttt{Live} WS badge, Alexandria OpenStreetMap tiles, incident/unit legend, and SQL-backed Statistics Panel showing Average/Min/Max response time, dispatch delay, incidents/hour, and unit utilization).}
+\end{figframe}
+
+% ------------------------------------------------------------------------------
+% PAGE 4: Load Testing Methodology & Tier Benchmark Results
+% ------------------------------------------------------------------------------
+\newpage
+\markright{Load Testing Methodology \& Tier Benchmark Results}
+
+\section{Load-Testing Methodology \& Shared Simulation Setup}
+Two independent Python \code{asyncio} scripts---\textbf{Citizen Simulator} (\code{loadtest/src/citizen\_simulator.py}) and \textbf{Operator Simulator} (\code{loadtest/src/operator\_simulator.py})---plus an end-to-end benchmark orchestrator (\code{loadtest/src/benchmark.py}) share \textbf{one configuration file} (\code{loadtest/config/simulation\_config.json}). Every simulated operator executes as an independent concurrent coroutine with its own account, JWT token, dedicated WebSocket reader task, and REST workflow task. To scale across multiple LAN machines, operators split cleanly via \code{-{}-op-start} / \code{-{}-op-end} (e.g., 1--250 and 251--500) or Docker Compose environment variables.
+
+{\fontsize{6.8}{8.1}\selectfont
+\begin{tabularx}{\textwidth}{|L{29mm}|L{44mm}|Y|}
+\hline
+\rowcolor{NavyDark}\color{white}\textbf{Parameter} & \color{white}\textbf{Specification Requirement} & \color{white}\textbf{EDOS Implementation (\texttt{simulation\_config.json})} \\
+\hline
+\textbf{City Area \& Streets} & Fixed $\sim$2 km $\times$ 2 km area of Alexandria; move along real streets & Inland central Alexandria (Smouha / Sidi Gaber / Ibrahimia / Hadara): lat 31.195--31.213, lon 29.928--29.949 $\rightarrow$ exact Haversine \textbf{2.002 km $\times$ 1.997 km (3.998 km$^2$)}. Pre-cached OSM road graph (\texttt{alexandria\_streets.json}: \textbf{4,511 nodes, 5,199 edges}, 1 connected component) routed locally with A* (avg route 1,620 m, max 4,449 m) to avoid external OSRM rate limits. \\
+\hline
+\rowcolor{LightSlate}\textbf{Operator Speed} & 120 km/h ($\sim$33 m/s) & \texttt{speed\_kmh: 120.0}, \texttt{speed\_mps: 33.3333} (exact match). \\
+\hline
+\textbf{Location Updates} & Every 2--3 s & Uniform random \texttt{[2.0 s, 3.0 s]} \texttt{PUT /api/operators/location} while idle and driving along street waypoints. \\
+\hline
+\rowcolor{LightSlate}\textbf{On-Scene Time} & Negligible (0--2 s) & Uniform random \texttt{[0.0 s, 2.0 s]} delay between \texttt{POST .../arrive} and \texttt{POST .../resolve}. \\
+\hline
+\textbf{LAN Topology} & $\ge$ 2 machines on same LAN & Spring Boot + MySQL 8 on Machine 1 (\texttt{http://192.168.1.7:8080}); load-test scripts on Machine 2 over LAN. \\
+\hline
+\end{tabularx}}
+
+\section{Load-Test Results: Baseline, Stress \& Bonus Spike}
+Every tier ran through its full submission window and continued polling until \textbf{100\% of incidents reached \code{RESOLVED}} (saved in \code{loadtest/results/} as \code{baseline.json}, \code{stress.json}, and \code{spike.json}), followed automatically by all five invariant queries in \code{scripts/verify\_no\_double\_assignments.sql}.
+
+{\fontsize{6.8}{8.1}\selectfont
+\begin{tabularx}{\textwidth}{|Y|C{38mm}|C{38mm}|C{38mm}|}
+\hline
+\rowcolor{NavyDark}\color{white}\textbf{Metric} &
+\color{white}\textbf{Baseline (Required)}\newline\color{white}\scriptsize 100 ops $\cdot$ 1,000 inc $\cdot$ 5 min &
+\color{white}\textbf{Stress (Required)}\newline\color{white}\scriptsize 500 ops $\cdot$ 5,000 inc $\cdot$ 5 min &
+\color{white}\textbf{Spike (Bonus)}\newline\color{white}\scriptsize 1,000 ops $\cdot$ 1,000 burst $\cdot$ 30 s \\
+\hline
+\textbf{Submission Duration / Achieved RPS} & 299.71 s (3.34 rps) & 299.96 s (16.67 rps) & 0.642 s (1,556.6 rps) \\
+\hline
+\rowcolor{LightSlate}\textbf{Post-Window Drain / Total Drain Time} & 88.70 s / \textbf{389.55 s (6.49m)} & 88.15 s / \textbf{389.43 s (6.49m)} & 111.88 s / \textbf{113.70 s (1.90m)} \\
+\hline
+\textbf{\texttt{POST /api/incidents} Avg / P50 / P95} & \textbf{42.16} / 5.04 / \textbf{259.90 ms} & \textbf{187.85} / 4.64 / \textbf{1,439.66 ms} & \textbf{141.03} / 108.44 / \textbf{467.88 ms} \\
+\hline
+\rowcolor{LightSlate}\textbf{Operator Overall Avg / P95 (Reqs)} & \textbf{28.40} / \textbf{7.87 ms} (16,921) & \textbf{109.30} / \textbf{11.83 ms} (82,389) & \textbf{107.05} / \textbf{55.62 ms} (51,143) \\
+\hline
+\textbf{\texttt{PUT /location} Cnt $\cdot$ Avg / P95 / P99} & 14,621 $\cdot$ 28.3 / 7.4 / 810 ms & 70,889 $\cdot$ 118.4 / 9.9 / 3,908 ms & 46,143 $\cdot$ 116.8 / 9.7 / 5,209 ms \\
+\hline
+\rowcolor{LightSlate}\textbf{\texttt{arrive} \& \texttt{resolve} P95 Latency} & 7.04 ms / 8.06 ms & 6.83 ms / 7.55 ms & 6.35 ms / 7.31 ms \\
+\hline
+\textbf{DB Avg / Min / Max Response Time} & 11.46 s / 2.02 s / 123.92 s & 7.02 s / 2.03 s / 128.18 s & 10.53 s / 2.27 s / 109.53 s \\
+\hline
+\rowcolor{LightSlate}\textbf{DB Avg Dispatch Latency} & 0.07 s & 0.15 s & 5.32 s \\
+\hline
+\textbf{Incidents Resolved / HTTP Errors} & \textcolor{GreenText}{\textbf{1,000 / 1,000 (0 errors)}} & \textcolor{GreenText}{\textbf{5,000 / 5,000 (0 errors)}} & \textcolor{GreenText}{\textbf{1,000 / 1,000 (0 errors)}} \\
+\hline
+\rowcolor{LightSlate}\textbf{WS Connects / Reconnects / Superseded} & \textcolor{GreenText}{\textbf{100 / 0 / 0}} & \textcolor{GreenText}{\textbf{500 / 0 / 0}} & \textcolor{GreenText}{\textbf{1,000 / 0 / 0}} \\
+\hline
+\textbf{Zero-Double-Assignment SQL Checks (5)} & \textcolor{GreenText}{\textbf{0 Violations (PASS)}} & \textcolor{GreenText}{\textbf{0 Violations (PASS)}} & \textcolor{GreenText}{\textbf{0 Violations (PASS)}} \\
+\hline
+\end{tabularx}}
+
+\vspace{2pt}
+\begin{figframe}
+  \includegraphics[width=0.98\linewidth, height=55mm, keepaspectratio]{Images/loadtest_latency_drain.png}\\[2pt]
+  {\fontsize{6.6}{7.8}\selectfont\itshape\color{MutedText} Figure 4. (a) API response latency (average and 95th percentile, log scale) across Baseline, Stress, and Bonus Spike; (b) incident submission window vs. post-window backlog drain until 100\% of incidents are resolved.}
+\end{figframe}
+
+\begin{calloutbox}{Key Telemetry Insights}
+\begin{itemize}
+  \item \textbf{Zero failures at scale:} Across \textbf{157,653} total HTTP requests and \textbf{1,600} total WebSocket sessions across all three tiers, \textbf{100\%} succeeded with \textbf{0} dropped sockets and \textbf{0} double-assignment violations.
+  \item \textbf{Bimodal latency distribution (\code{avg > p95}):} In Stress, 95\% of operator requests complete in 4--12 ms, while the top 1--3\% experience 3.8--7.1 s stalls---pinpointing periodic MySQL flush/latch pauses rather than steady-state CPU exhaustion.
+  \item \textbf{Realistic street drain dynamics:} Post-window drain (88--112 s) and max response time (110--128 s) align with the longest real street routes across the 2 km $\times$ 2 km Alexandria road network (\code{4,449 m / 33.33 m/s = 133.5 s}).
+\end{itemize}
+\end{calloutbox}
+
+% ------------------------------------------------------------------------------
+% PAGE 5: Indexing & Query Optimization Decisions
+% ------------------------------------------------------------------------------
+\newpage
+\markright{Indexing \& Query Optimization Decisions}
+
+\section{Indexing \& Query Optimization (\texttt{007\_dispatch\_priority\_index.sql})}
+
+\subsection{Problem \& Algebraic Reformulation}
+In Phase 1's \code{sp\_dispatch\_next()}, selecting the highest-priority pending incident computed a time-dependent priority expression for every \code{PENDING} row and filesorted the result set:
+\begin{lstlisting}
+-- BEFORE (002_procedures.sql): depends on v_now -> cannot use B-Tree index -> filesort on all PENDING rows
+SELECT incident_id FROM incidents WHERE status = 'PENDING'
+ORDER BY (severity * 10.0) + (TIMESTAMPDIFF(MICROSECOND, created_at, v_now) / 60000000.0) * 10.0 DESC,
+         created_at ASC, incident_id ASC LIMIT v_offset, 1;
+\end{lstlisting}
+Because every incident ages at the exact same rate (10 pts/min), factoring out the constant \code{v\_now} proves that ranking by highest $P_{\mathrm{eff}}$ is mathematically identical to ranking by the \textbf{earliest time-invariant timestamp \code{priority\_key}}:
+\begin{formulabox}
+  $P_{\mathrm{eff}} = 10\cdot\mathrm{now}_{\min} - 10\cdot(\mathrm{created\_at}_{\min} - \mathrm{severity}) \iff \text{minimize }\ \texttt{priority\_key} = \texttt{created\_at} - \texttt{INTERVAL severity MINUTE}$
+\end{formulabox}
+\begin{lstlisting}
+-- AFTER (007_dispatch_priority_index.sql): covering index scan (status, priority_key, created_at [, incident_id PK])
+ALTER TABLE incidents
+  ADD COLUMN priority_key DATETIME(3) GENERATED ALWAYS AS (created_at - INTERVAL severity MINUTE) STORED,
+  ADD KEY idx_incidents_dispatch (status, priority_key, created_at);
+
+SELECT incident_id FROM incidents WHERE status = 'PENDING'
+ORDER BY priority_key ASC, created_at ASC, incident_id ASC LIMIT v_offset, 1;
+\end{lstlisting}
+
+\subsection{Before / After Measurements (Query Plan vs. Full System Load)}
+\begin{figframe}
+  \includegraphics[width=0.98\linewidth, height=52mm, keepaspectratio]{Images/indexing_before_after.png}\\[2pt]
+  {\fontsize{6.6}{7.8}\selectfont\itshape\color{MutedText} Figure 5. (a) Isolated \texttt{EXPLAIN ANALYZE} on 10,000 pending incidents (\texttt{explain\_before\_after.sql}): 133$\times$ speedup with zero filesort; (b) end-to-end \texttt{POST /api/incidents} P95 across Baseline, Stress, and Spike before vs. after \texttt{007} (\texttt{D15}).}
+\end{figframe}
+
+{\fontsize{6.8}{8.1}\selectfont
+\begin{tabularx}{\textwidth}{|L{52mm}|C{33mm}|C{33mm}|Y|}
+\hline
+\rowcolor{NavyDark}\color{white}\textbf{Evaluation Benchmark} & \color{white}\textbf{Before (\texttt{002})} & \color{white}\textbf{After (\texttt{007})} & \color{white}\textbf{Impact \& Verification} \\
+\hline
+\textbf{\texttt{EXPLAIN ANALYZE} (10,000 Pending)} & 18.8 ms $\cdot$ 10,000 rows & \textcolor{GreenText}{\textbf{0.141 ms $\cdot$ 1 row}} & \textcolor{GreenText}{\textbf{133$\times$ faster; filesort $\rightarrow$ covering index}} \\
+\hline
+\rowcolor{LightSlate}\textbf{Baseline \texttt{create\_incident} P95} & 260 ms (0 viol.) & 286 ms (0 viol.) & +26 ms (unseeded variance / write cost) \\
+\hline
+\textbf{Stress \texttt{create\_incident} P95} & 1,440 ms (0 viol.) & \textcolor{AmberText}{\textbf{2,575 ms (0 viol.)}} & \textcolor{AmberText}{\textbf{+1,135 ms (write amplification; see below)}} \\
+\hline
+\rowcolor{LightSlate}\textbf{Spike \texttt{create\_incident} P95} & 468 ms (0 viol.) & \textcolor{GreenText}{\textbf{444 ms (0 viol.)}} & \textcolor{GreenText}{\textbf{-24 ms (-5.1\%) under 1,000-row backlog}} \\
+\hline
+\end{tabularx}}
+
+\subsection{Root-Cause Engineering Analysis: Why Query Speedup \texorpdfstring{$\neq$}{!=} End-to-End Stress Speedup}
+\begin{amberbox}{Diagnostic Findings (Comparing Microbenchmark Against Full Load-Test Telemetry)}
+\begin{enumerate}
+  \item \textbf{Low live \code{PENDING} queue depth in Baseline \& Stress:} Because operators dispatch rapidly (\code{avgDispatchLatencySec = 0.07 s} in Baseline and \code{0.15 s} in Stress), the live table rarely holds more than \textbf{0--3 \code{PENDING} rows} at once. Eliminating a 3-row sort saves microseconds, whereas Spike (1,000 simultaneous pending rows, 5.32 s dispatch latency) showed a P95 gain (468 $\rightarrow$ 444 ms).
+  \item \textbf{Write amplification of \code{STORED} vs.\ \code{VIRTUAL} + extra composite index:} Every incident performs 1 \code{INSERT} and 3 status \code{UPDATE}s (\code{PENDING} $\rightarrow$ \code{ASSIGNED} $\rightarrow$ \code{ARRIVED} $\rightarrow$ \code{RESOLVED}). Materializing \code{priority\_key} as \code{STORED} writes 7 extra bytes per clustered row plus an extra secondary-index update per transition; converting it to \code{VIRTUAL} keeps the same 0.141 ms covering index with lower write cost and \code{ALGORITHM=INPLACE} DDL.
+  \item \textbf{The real Stress bottleneck lies on the spatial \& operator paths:} \code{stress.json} shows \code{PUT /location} hitting 3.91 s P99 (7.13 s max) from $\sim$200--400 writes/sec updating \code{SPATIAL INDEX sidx\_op\_loc\_coordinates}. Meanwhile, \code{sp\_dispatch\_next()} Step 2 still evaluates \code{ST\_Distance\_Sphere()} and filesorts all \textbf{500--1,000 \code{AVAILABLE} operators} per dispatch (MySQL cannot use an R-Tree index for \code{ORDER BY} without an \code{MBRContains} filter), and Admin 3 s stats polling full-scans \code{incidents} due to the lack of a leading \code{(created\_at)} index.
+\end{enumerate}
+\end{amberbox}
+
+% ------------------------------------------------------------------------------
+% PAGE 6: Correctness Verification, Edge Cases & Full 18-Entry Decision Log Summary
+% ------------------------------------------------------------------------------
+\newpage
+\markright{Verification, Edge Cases \& Architectural Decision Log}
+
+\section{Correctness Verification \& Edge-Case Proofs}
+\noindent
+\begin{minipage}[t]{0.50\textwidth}\vspace{0pt}
+\begin{greenbox}{Zero-Double-Assignment Checks}
+{\fontsize{6.3}{7.6}\selectfont\color{MutedText}\texttt{scripts/verify\_no\_double\_assignments.sql}}\\[3pt]
+{\fontsize{6.3}{7.8}\selectfont
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{|Y|C{9mm}|C{10mm}|C{9mm}|}
+\hline
+\rowcolor{NavyDark}\color{white}\textbf{SQL Invariant Check} & \color{white}\textbf{Base} & \color{white}\textbf{Stress} & \color{white}\textbf{Spike} \\
+\hline
+\texttt{duplicate\_incident\_assignments} & \textcolor{GreenText}{\textbf{0}} & \textcolor{GreenText}{\textbf{0}} & \textcolor{GreenText}{\textbf{0}} \\
+\hline
+\rowcolor{white}\texttt{double\_assigned\_active\_operators} & \textcolor{GreenText}{\textbf{0}} & \textcolor{GreenText}{\textbf{0}} & \textcolor{GreenText}{\textbf{0}} \\
+\hline
+\texttt{incident\_status\_mismatches} & \textcolor{GreenText}{\textbf{0}} & \textcolor{GreenText}{\textbf{0}} & \textcolor{GreenText}{\textbf{0}} \\
+\hline
+\rowcolor{white}\texttt{operator\_duty\_status\_mismatches} & \textcolor{GreenText}{\textbf{0}} & \textcolor{GreenText}{\textbf{0}} & \textcolor{GreenText}{\textbf{0}} \\
+\hline
+\texttt{overlapping\_operator\_assignments} & \textcolor{GreenText}{\textbf{0}} & \textcolor{GreenText}{\textbf{0}} & \textcolor{GreenText}{\textbf{0}} \\
+\hline
+\end{tabularx}}
+\end{greenbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}\vspace{0pt}
+\begin{calloutbox}{Demonstrated Video Spatial \& Concurrency Edge Cases}
+\begin{itemize}
+  \item \textbf{Edge Case 1 --- One incident exactly between two free operators:} Staged via the mobile app's Demo GPS Override panel. \code{sp\_dispatch\_next()} breaks exact \code{ST\_Distance\_Sphere} ties deterministically via \code{ORDER BY dist\_m ASC, o.operator\_id ASC}, assigning the lower \code{operator\_id} while the second unit stays \code{AVAILABLE}.
+  \item \textbf{Edge Case 2 --- One operator between two simultaneous incidents:} Both reports commit concurrently as \code{PENDING}. \code{sp\_dispatch\_next()} claims the higher effective priority (breaking ties by earliest \code{created\_at}, then lowest \code{incident\_id}); the second incident stays \code{PENDING} and dispatches automatically upon resolution of the first.
+\end{itemize}
+\end{calloutbox}
+\end{minipage}
+
+\section{Architectural Decision Log Summary (18 Entries \texorpdfstring{$\cdot$}{-} All 5 Members)}
+Full context, alternatives considered with pros/cons, choice rationale, and AI-input evaluations for all \textbf{18 design decisions} across Phases 1 and 2 are recorded in \code{docs/decision\_log.md}, distributed across all five team members (Yousef Walid: 2, Ali Amr: 4, Eyad Amr: 5, Hany Ayman: 3, Abdelrahman Mohamed: 4):
+
+\vspace{2pt}
+{\fontsize{6.9}{8.4}\selectfont
+\begin{tabularx}{\textwidth}{|C{11mm}|L{33mm}|Y|L{30mm}|}
+\hline
+\rowcolor{NavyDark}\color{white}\textbf{ID} & \color{white}\textbf{Decision Area} & \color{white}\textbf{Chosen Design \& Core Justification} & \color{white}\textbf{Owner} \\
+\hline
+\textbf{D01} & Admin Specialization & Remove separate \texttt{Admin} subtype and empty $M{:}N$ junction tables; use \texttt{users.role} ENUM + disjoint partial specialization (\texttt{citizens}, \texttt{operators}). & Yousef Walid \\
+\hline
+\rowcolor{LightSlate}\textbf{D02} & Role Disjointness DDL & Enforce subtype role disjointness declaratively via composite FKs \texttt{(user\_id, role)} + role-locked \texttt{CHECK} constraints (\texttt{ON UPDATE RESTRICT}). & Ali Amr \\
+\hline
+\textbf{D03} & Lean Identity Schema & Drop unused/stale demographic fields (\texttt{SSN}, \texttt{age}, \texttt{address}, \texttt{gender}, \texttt{phone}) from \texttt{users} to simplify seeding and 1,000+ load-test accounts. & Eyad Amr \\
+\hline
+\rowcolor{LightSlate}\textbf{D04} & Citizen--Incident Cardinality & Model as direct \texttt{1:N} (\texttt{incidents.citizen\_id} FK) instead of proximity-based $M{:}N$ merging, preserving exact load-test incident counts in the 2 km $\times$ 2 km box. & Hany Ayman \\
+\hline
+\textbf{D05} & Separate Assignments Table & Store dispatch bindings and mission timestamps (\texttt{assigned\_at}, \texttt{arrived\_at}, \texttt{resolved\_at}) in a dedicated \texttt{1:1} \texttt{assignments} table for clean writes and analytics. & Abdelrahman Mohamed \\
+\hline
+\rowcolor{LightSlate}\textbf{D06} & Zero-Double-Assignment Keys & Enforce DB-level uniqueness with \texttt{UNIQUE(incident\_id)} plus a virtual generated column \texttt{active\_operator\_id} with \texttt{UNIQUE} (Error \texttt{1062}). & Yousef Walid \\
+\hline
+\textbf{D07} & Operator Duty State & Replace boolean \texttt{is\_on\_duty} with indexed 3-state \texttt{duty\_status} ENUM (\texttt{OFF\_DUTY}, \texttt{AVAILABLE}, \texttt{ON\_MISSION}), removing anti-joins on the dispatch hot path. & Ali Amr \\
+\hline
+\rowcolor{LightSlate}\textbf{D08} & Isolated GPS Telemetry & Partition live GPS into a 1:1 \texttt{operator\_current\_locations} table (explicit \texttt{updated\_at} upsert) to isolate 170--500 writes/sec from \texttt{operators} dispatch locks. & Eyad Amr \\
+\hline
+\textbf{D09} & Geospatial Representation & Store \texttt{POINT NOT NULL SRID 4326} with \texttt{SPATIAL INDEX} and consistent \texttt{ST\_SRID(POINT(lng, lat), 4326)} + \texttt{ST\_Distance\_Sphere()} for meter-accurate ranking. & Hany Ayman \\
+\hline
+\rowcolor{LightSlate}\textbf{D10} & Analytics Readiness & Compute live snapshot utilization in SQL (\texttt{ON\_MISSION / (AVAILABLE + ON\_MISSION)}) and defer shift-interval table \texttt{operator\_duty\_sessions} to future work. & Abdelrahman Mohamed \\
+\hline
+\textbf{D11} & Concurrency Locking Strategy & In \texttt{sp\_dispatch\_next}, combine \texttt{READ COMMITTED} + non-locking \texttt{LIMIT v\_offset, 1} sort + single-row PK \texttt{FOR UPDATE SKIP LOCKED} (\texttt{incidents} $\rightarrow$ \texttt{operators}). & Hany Ayman \\
+\hline
+\rowcolor{LightSlate}\textbf{D12} & Lifecycle Guard Triggers & Add three zero-I/O \texttt{BEFORE UPDATE} triggers enforcing forward-only status transitions and assignment immutability, plus PK \texttt{FOR UPDATE} on \texttt{arrive}/\texttt{resolve}. & Abdelrahman Mohamed \\
+\hline
+\textbf{D13} & Mobile State Reconciliation & Keep all writes on REST and WS push-only, reconciled in pure TypeScript reducers with ID-guarded clearing, replay guards, and monotonic citizen status merging. & Ali Amr \\
+\hline
+\rowcolor{LightSlate}\textbf{D14} & Operator Logout Guard & Enforce a two-layer logout guard blocking sign-out while \texttt{ON\_MISSION} and calling \texttt{POST /api/operators/duty/off} before wiping local JWT (aborting on \texttt{409}). & Ali Amr \\
+\hline
+\textbf{D15} & Dispatch Priority Index & Replace dynamic priority sort with generated column \texttt{priority\_key = created\_at - INTERVAL severity MINUTE} + covering index \texttt{idx\_incidents\_dispatch} (133$\times$ query speedup). & Abdelrahman Mohamed \\
+\hline
+\rowcolor{SoftBlue}\textbf{D16} & \textbf{WS Wire Protocol \& Boundary} & Use raw WebSockets (\texttt{/ws}) + versioned 4-field JSON envelope strictly for server push (chosen over STOMP/SockJS); all mutations remain on REST + stored procedures (\texttt{WS\_ENABLED=false} rollback). & \textbf{Eyad Amr} \\
+\hline
+\rowcolor{SoftBlue}\textbf{D17} & \textbf{WS Auth \& Zombie Eviction} & Validate JWT on HTTP upgrade via \texttt{Authorization: Bearer} or \texttt{?token=} (HTTP \texttt{401} pre-allocation rejection; no query-string logs); enforce ``latest connection wins'' (\texttt{WS 4001}) for Operators/Citizens and multi-tab support for Admins. & \textbf{Eyad Amr} \\
+\hline
+\rowcolor{SoftBlue}\textbf{D18} & \textbf{Async Drain, Batching \& Citizen Push} & Decouple dispatch into async \texttt{dispatchDrainExecutor} (\texttt{201 PENDING}), coalesce Admin GPS in 500 ms batches with slow-consumer eviction (\texttt{WS 4002}), and enable opt-in Citizen WS via \texttt{i.citizen\_id} + \texttt{GET /api/incidents/mine} hydration. & \textbf{Eyad Amr} \\
+\hline
+\end{tabularx}}
+
+\end{document}
