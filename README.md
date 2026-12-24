@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="frontend/public/favicon.svg" alt="EDOS logo" width="64" height="64" />
+
 # EDOS
 
 **Smart Emergency Dispatch Optimization System**
@@ -86,7 +88,9 @@ Two layers prevent double assignment under concurrency:
 
 Effective priority ages linearly so low-severity incidents do not starve:
 
-$$P_{\text{eff}} = (10 \times \text{severity}) + \left(10 \times \frac{\text{waiting\_seconds}}{60}\right)$$
+```math
+P_{\text{eff}} = (10 \times \text{severity}) + \left(10 \times \frac{\text{waiting\_seconds}}{60}\right)
+```
 
 A severity-1 incident overtakes a new severity-5 incident after 4 minutes. Ties break by oldest `created_at`, then lowest `incident_id`. Because every incident ages at the same rate, ordering by `P_eff` descending equals ordering by the time-invariant virtual column `priority_key = created_at - INTERVAL severity MINUTE` ascending (`migrations/007_dispatch_priority_index.sql`).
 

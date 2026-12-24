@@ -90,7 +90,9 @@ Always locking `incidents` before `operators` keeps a fixed lock order with sing
 
 To dispatch urgent emergencies first while preventing low-severity incidents from starving under backlog, every `PENDING` incident is ranked in `sp_dispatch_next()` by an effective priority score:
 
-$$P_{\text{eff}} = (W_s \times \text{severity}) + \left(R_a \times \frac{\text{waiting\_seconds}}{60}\right)$$
+```math
+P_{\text{eff}} = (W_s \times \text{severity}) + \left(R_a \times \frac{\text{waiting\_seconds}}{60}\right)
+```
 
 In `migrations/002_procedures.sql`, the severity weight $W_s$ is $10$ (base scores from $10$ for severity 1 to $50$ for severity 5) and the aging rate $R_a$ is $10\text{ points per minute}$ (one severity tier gained per minute of waiting).
 

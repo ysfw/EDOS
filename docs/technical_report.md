@@ -30,7 +30,9 @@ The schema has six normalized InnoDB tables (`migrations/001_initial_schema.sql`
 
 ### Effective priority aging
 
-$$P_{\text{eff}} = (10 \times \text{severity}) + \left(10 \times \frac{\text{waiting\_seconds}}{60}\right)$$
+```math
+P_{\text{eff}} = (10 \times \text{severity}) + \left(10 \times \frac{\text{waiting\_seconds}}{60}\right)
+```
 
 Base scores range from 10 (severity 1) to 50 (severity 5) and grow at 10 points per minute (one severity tier per minute). A severity-1 incident overtakes a new severity-5 incident after exactly 4.0 minutes, preventing starvation under sustained load. Ties break by oldest `created_at`, then lowest `incident_id`.
 
@@ -115,7 +117,9 @@ ORDER BY (severity * 10.0) + (TIMESTAMPDIFF(MICROSECOND, created_at, v_now) / 60
 
 Because `v_now` changes on every call, MySQL had to filesort all `PENDING` rows. Factoring out `v_now` shows an exact equivalence:
 
-$$P_{\text{eff}} = 10 \cdot \text{now}_{\min} - 10 \cdot (\text{created\_at}_{\min} - \text{severity})$$
+```math
+P_{\text{eff}} = 10 \cdot \text{now}_{\min} - 10 \cdot (\text{created\_at}_{\min} - \text{severity})
+```
 
 Maximizing $P_{\text{eff}}$ is identical to minimizing the time-invariant generated column `priority_key = created_at - INTERVAL severity MINUTE`. Migration `007_dispatch_priority_index.sql` defines `priority_key` as a `VIRTUAL` generated column (replacing any earlier `STORED` column to remove clustered-index write overhead) and adds `idx_incidents_dispatch (status, priority_key, created_at)`. InnoDB appends the primary key `incident_id` implicitly, turning dispatch selection into a 1-row covering index lookup.
 
