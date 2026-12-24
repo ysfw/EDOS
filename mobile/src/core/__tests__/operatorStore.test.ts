@@ -262,4 +262,85 @@ describe('operatorStore', () => {
     expect(next.activeMission?.status).toBe('ASSIGNED');
     expect(next.activeMission?.arrivedAt).toBeNull();
   });
+
+  it('clears deadlocked mission when duty_loaded matches missionIdAtRequestStart and blocks replay', () => {
+    let state = createInitialOperatorState('AVAILABLE');
+    state = operatorReducer(state, {
+      type: 'assignment_pushed',
+      payload: makeAssignmentPush({ assignmentId: 10 }),
+    });
+    expect(state.dutyStatus).toBe('ON_MISSION');
+    expect(state.activeMission?.assignmentId).toBe(10);
+
+    // Authoritative sync started while holding #10 returns AVAILABLE -> clears #10 and records it resolved.
+    state = operatorReducer(state, {
+      type: 'duty_loaded',
+      duty: makeDuty({ dutyStatus: 'AVAILABLE' }),
+      missionIdAtRequestStart: 10,
+    });
+    expect(state.dutyStatus).toBe('AVAILABLE');
+    expect(state.activeMission).toBeNull();
+    expect(state.resolvedAssignmentIds).toContain(10);
+
+    // Delayed WS replay for #10 must be ignored.
+    const afterReplay = operatorReducer(state, {
+      type: 'assignment_pushed',
+      payload: makeAssignmentPush({ assignmentId: 10 }),
+    });
+    expect(afterReplay.activeMission).toBeNull();
+    expect(afterReplay.dutyStatus).toBe('AVAILABLE');
+  });
+
+  it('does not clear a newer chained mission when duty_loaded carries an older or null missionIdAtRequestStart', () => {
+    let state = createInitialOperatorState('AVAILABLE');
+    state = operatorReducer(state, {
+      type: 'assignment_pushed',
+      payload: makeAssignmentPush({ assignmentId: 11, incidentId: 101 }),
+    });
+
+    // Request started while holding #10 (or null) before #11 was pushed -> must keep #11 active.
+    state = operatorReducer(state, {
+      type: 'duty_loaded',
+      duty: makeDuty({ dutyStatus: 'AVAILABLE' }),
+      missionIdAtRequestStart: 10,
+    });
+    expect(state.dutyStatus).toBe('ON_MISSION');
+    expect(state.activeMission?.assignmentId).toBe(11);
+
+    state = operatorReducer(state, {
+      type: 'duty_loaded',
+      duty: makeDuty({ dutyStatus: 'AVAILABLE' }),
+      missionIdAtRequestStart: null,
+    });
+    expect(state.dutyStatus).toBe('ON_MISSION');
+    expect(state.activeMission?.assignmentId).toBe(11);
+  });
+
+  it('upgrades same-ID ASSIGNED -> ARRIVED via assignment_fallback_loaded while preserving dispatchDistanceM', () => {
+    let state = createInitialOperatorState('AVAILABLE');
+    state = operatorReducer(state, {
+      type: 'assignment_pushed',
+      payload: makeAssignmentPush({
+        assignmentId: 10,
+        status: 'ASSIGNED',
+        arrivedAt: null,
+        dispatchDistanceM: 312.5,
+      }),
+    });
+
+    state = operatorReducer(state, {
+      type: 'assignment_fallback_loaded',
+      assignment: makeActiveAssignment({
+        assignmentId: 10,
+        status: 'ARRIVED',
+        arrivedAt: '2026-12-20T10:05:00Z',
+      }),
+    });
+
+    expect(state.dutyStatus).toBe('ON_MISSION');
+    expect(state.activeMission?.status).toBe('ARRIVED');
+    expect(state.activeMission?.arrivedAt).toBe('2026-12-20T10:05:00Z');
+    expect(state.activeMission?.dispatchDistanceM).toBe(312.5);
+    expect(state.activeMission?.description).toBe('Collision near Corniche');
+  });
 });

@@ -2,9 +2,11 @@ export const WsCloseCode = {
   NORMAL: 1000,
   GOING_AWAY: 1001,
   ABNORMAL: 1006,
+  INTERNAL_ERROR: 1011,
   TRY_AGAIN_LATER: 1013,
   SUPERSEDED: 4001,
   SLOW_CONSUMER: 4002,
+  SESSION_NOT_RELIABLE: 4500,
 } as const;
 
 export type WsConnectionStatus =

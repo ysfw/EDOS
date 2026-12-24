@@ -95,10 +95,13 @@ export function buildOperatorMapScene({
     activeMission.lat !== null &&
     activeMission.lon !== null
   ) {
+    // Encode binary GPS/route readiness so the camera re-fits once when each first arrives, then stays stable across updates.
+    const hasOperator = operatorCoords !== null ? 1 : 0;
+    const hasRoute = route !== null && route.points.length >= 2 ? 1 : 0;
     return {
       center: { lat: activeMission.lat, lon: activeMission.lon },
       zoom: 15,
-      fitBoundsKey: `mission-${activeMission.assignmentId}-${recenterTick}`,
+      fitBoundsKey: `mission-${activeMission.assignmentId}-${hasOperator}-${hasRoute}-${recenterTick}`,
       interactive: locationMode === 'manual',
       showLegend: true,
       operators,
