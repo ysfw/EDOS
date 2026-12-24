@@ -404,3 +404,32 @@ Chose Option 2. It prevents abandoned active missions and keeps Admin unit utili
 
 ### Owner
 Ali Amr
+
+## D15
+
+* Date: 24-12-2026
+* Decision: Order dispatch by a stored generated column `priority_key = created_at - INTERVAL severity MINUTE`, indexed with `idx_incidents_dispatch (status, priority_key, created_at)`.
+
+### Context
+`sp_dispatch_next` calculated `severity * 10 + minutes waiting * 10` for every `PENDING` incident and sorted them all to pick one. The expression depends on the current time, so it cannot be indexed, and the cost grows with the backlog. All incidents age at the same rate, so their relative order never changes: highest priority first is the same order as earliest `priority_key` first.
+
+### Options considered
+
+Option 1: Keep computing and sorting the priority on every dispatch
+* Pros: No schema change; the formula is written directly in the query.
+* Cons: Reads and sorts every `PENDING` row on each dispatch.
+
+Option 2: Stored generated column + composite index
+* Pros: Same priority order with no sort step; the database keeps the column up to date.
+* Cons: Extra column and index to maintain on writes; the formula is now implicit, and changing the severity weight or aging rate requires changing the column.
+
+### Choice and reason
+Chose Option 2 (`007_dispatch_priority_index.sql`). In `EXPLAIN ANALYZE` on a temporary test table with 10,000 pending incidents, query time fell from 18.8 ms to 0.141 ms. Load tests (one run per tier, unseeded) showed no end-to-end improvement: create-incident p95 went from 260 to 286 ms (Baseline), 1440 to 2575 ms (Stress) and 468 to 444 ms (Spike), with zero double assignments before and after. The cause of the slower results has not been diagnosed.
+
+### AI input
+* Suggestion: Replace the computed `ORDER BY` with an indexed `priority_key` column that gives the same order.
+* Team's response: Accepted
+* Reason: Removes the sort from the dispatch query and lets it scale better with the backlog.
+
+### Owner
+Abdelrahman Mohamed
