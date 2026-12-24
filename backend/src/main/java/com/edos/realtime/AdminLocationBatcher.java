@@ -52,8 +52,11 @@ public class AdminLocationBatcher {
         var item = new OperatorLocationItem(operatorId, lat, lon, updatedAt);
         dirtyLocations.compute(operatorId, (id, previous) -> {
             Instant offDutyAt = offDutyTimestamps.get(id);
-            if (offDutyAt != null && !updatedAt.isAfter(offDutyAt)) {
-                return previous;
+            if (offDutyAt != null) {
+                if (!updatedAt.isAfter(offDutyAt)) {
+                    return previous;
+                }
+                offDutyTimestamps.remove(id, offDutyAt);
             }
             return previous == null || !updatedAt.isBefore(previous.updatedAt()) ? item : previous;
         });
