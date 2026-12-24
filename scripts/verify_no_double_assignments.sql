@@ -44,4 +44,15 @@ SELECT 'operator_duty_status_mismatches' AS invariant_check,
     ON a.operator_id = o.operator_id
    AND a.resolved_at IS NULL
  WHERE (o.duty_status = 'ON_MISSION' AND a.assignment_id IS NULL)
-    OR (o.duty_status <> 'ON_MISSION' AND a.assignment_id IS NOT NULL);
+    OR (o.duty_status <> 'ON_MISSION' AND a.assignment_id IS NOT NULL)
+
+UNION ALL
+
+SELECT 'overlapping_operator_assignments' AS invariant_check,
+       COUNT(*) AS violation_count
+  FROM assignments a1
+  JOIN assignments a2
+    ON a1.operator_id = a2.operator_id
+   AND a1.assignment_id < a2.assignment_id
+   AND a1.assigned_at < COALESCE(a2.resolved_at, NOW(3))
+   AND a2.assigned_at < COALESCE(a1.resolved_at, NOW(3));

@@ -400,6 +400,18 @@ async def run_simulation(args: argparse.Namespace) -> int:
 
         reporter = asyncio.create_task(_progress_reporter())
 
+        async def _watch_stop_file() -> None:
+            if not getattr(args, "stop_file", None):
+                return
+            stop_path = Path(args.stop_file)
+            while not stop_event.is_set():
+                if stop_path.exists():
+                    stop_event.set()
+                    return
+                await asyncio.sleep(0.25)
+
+        stop_watcher = asyncio.create_task(_watch_stop_file())
+
         try:
             if args.duration > 0:
                 await asyncio.wait_for(stop_event.wait(), timeout=args.duration)
@@ -410,7 +422,8 @@ async def run_simulation(args: argparse.Namespace) -> int:
         finally:
             stop_event.set()
             reporter.cancel()
-            await asyncio.gather(*tasks, reporter, return_exceptions=True)
+            stop_watcher.cancel()
+            await asyncio.gather(*tasks, reporter, stop_watcher, return_exceptions=True)
 
     summary = metrics.summary()
     print("\n=== Operator Simulator Summary ===")
@@ -447,6 +460,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--stagger-ms", type=float, default=default_stagger, help="Startup stagger per operator in ms")
     parser.add_argument("--password", default=default_pw, help="Operator account password")
     parser.add_argument("--metrics-out", default=os.getenv("METRICS_OUT"), help="Optional path to write JSON metrics summary")
+    parser.add_argument("--stop-file", default=os.getenv("STOP_FILE"), help="Optional sentinel file path to trigger graceful shutdown")
     return parser.parse_args(argv)
 
 

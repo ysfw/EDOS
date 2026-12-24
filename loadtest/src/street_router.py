@@ -44,9 +44,16 @@ class StreetRouter:
 
         self._grid_size = grid_size
         self._lat_min = float(self.bbox["lat_min"])
+        self._lat_max = float(self.bbox["lat_max"])
         self._lon_min = float(self.bbox["lon_min"])
-        self._lat_span = max(float(self.bbox["lat_max"]) - self._lat_min, 1e-6)
-        self._lon_span = max(float(self.bbox["lon_max"]) - self._lon_min, 1e-6)
+        self._lon_max = float(self.bbox["lon_max"])
+        self._lat_span = max(self._lat_max - self._lat_min, 1e-6)
+        self._lon_span = max(self._lon_max - self._lon_min, 1e-6)
+        self._bbox_nodes: list[tuple[float, float]] = [
+            (lat, lon)
+            for lat, lon in self.nodes
+            if self._lat_min <= lat <= self._lat_max and self._lon_min <= lon <= self._lon_max
+        ]
         self._grid: dict[tuple[int, int], list[int]] = {}
         for idx, (lat, lon) in enumerate(self.nodes):
             cell = self._cell_for(lat, lon)
@@ -84,9 +91,10 @@ class StreetRouter:
         return best_idx
 
     def random_point(self, rng: random.Random | None = None) -> tuple[float, float]:
-        """Return a random (lat, lon) coordinate on a real street node."""
+        """Return a random (lat, lon) coordinate on a real street node inside the bounding box."""
         picker = rng if rng is not None else random
-        return self.nodes[picker.randrange(len(self.nodes))]
+        pool = self._bbox_nodes or self.nodes
+        return pool[picker.randrange(len(pool))]
 
     def route(
         self, start_lat: float, start_lon: float, end_lat: float, end_lon: float
