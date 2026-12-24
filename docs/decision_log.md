@@ -1,4 +1,4 @@
-# Smart Emergency Dispatch Optimization System (Part A, Phases 1 & 2) Decision Log
+# EDOS decision log
 ## D01
 
 * Date: 4-12-2026
@@ -25,8 +25,6 @@ Chose Option 2. Replacing `is_admin` and the `Admin` entity with `users.role` ke
 * Team's response: Accepted
 * Reason: Prevents dual-role states and removes empty junction tables.
 
-### Owner
-Yousef Walid
 
 ## D02
 
@@ -54,8 +52,6 @@ Chose Option 1. Composite foreign keys enforce role integrity inside the databas
 * Team's response: Accepted
 * Reason: Enforces disjointness and blocks role changes at the database level.
 
-### Owner
-Ali Amr
 
 ## D03
 
@@ -83,8 +79,6 @@ Chose Option 2. Dropping unused columns avoids stale attributes (`age`) and extr
 * Team's response: Accepted
 * Reason: Keeps the schema tied to actual requirements and simplifies load-test scripts.
 
-### Owner
-Eyad Amr
 
 ## D04
 
@@ -112,8 +106,6 @@ Chose Option 2. Keeping `1:N` preserves Phase 2 load-test counts and avoids frag
 * Team's response: Accepted
 * Reason: Keeps incident counts accurate under high-density load tests.
 
-### Owner
-Hany Ayman
 
 ## D05
 
@@ -141,8 +133,6 @@ Chose Option 2. Separating `assignments` keeps `incidents` focused, isolates dis
 * Team's response: Accepted
 * Reason: Separates writes, constraints, and historical analytics.
 
-### Owner
-Abdelrahman Mohamed
 
 ## D06
 
@@ -170,8 +160,6 @@ Chose Option 2. The database rejects any duplicate incident or duplicate active 
 * Team's response: Accepted
 * Reason: Enforces zero double assignment inside the database.
 
-### Owner
-Yousef Walid
 
 ## D07
 
@@ -199,8 +187,6 @@ Chose Option 2. The indexed 3-state ENUM speeds up candidate operator lookups un
 * Team's response: Accepted
 * Reason: Removes anti-joins on the dispatch hot path and prevents contradictory duty states.
 
-### Owner
-Ali Amr
 
 ## D08
 
@@ -228,8 +214,6 @@ Chose Option 2. It removes lock contention and greatest-N-per-group overhead fro
 * Team's response: Accepted
 * Reason: Protects Phase 2 write throughput and keeps dispatch lookups $O(1)$ per operator.
 
-### Owner
-Eyad Amr
 
 ## D09
 
@@ -257,8 +241,6 @@ Chose Option 2. Native `SRID 4326` points give accurate meter calculations and s
 * Team's response: Accepted (with axis-order fix verified)
 * Reason: Prevents swapped coordinates while using MySQL 8.0 geospatial functions.
 
-### Owner
-Hany Ayman
 
 ## D10
 
@@ -286,8 +268,6 @@ Chose Option 2. Deferring shift-interval tracking keeps Phase 1 lean while leavi
 * Team's response: Modified (deferred to Phase 2)
 * Reason: Prioritizes Phase 1 dispatch delivery without adding tables before they are used.
 
-### Owner
-Abdelrahman Mohamed
 
 ## D11
 
@@ -315,8 +295,6 @@ Chose Option 2. It avoids both filesort lock pileups and blocking queues, dispat
 * Team's response: Accepted (verified at 60/60 concurrent dispatches)
 * Reason: Eliminates both dispatcher starvation and lock-convoy blocking.
 
-### Owner
-Hany Ayman
 
 ## D12
 
@@ -344,8 +322,6 @@ Chose Option 2. It guards the state machine at the database layer with no Phase 
 * Team's response: Accepted
 * Reason: Fulfills the trigger requirement without hurting Phase 2 throughput.
 
-### Owner
-Abdelrahman Mohamed
 
 ## D13
 
@@ -373,8 +349,6 @@ Chose Option 2. Pure reducer guards stop REST/WS race conditions while keeping r
 * Team's response: Accepted
 * Reason: Enforces exact REST/WS contract invariants and verifies the race guards with unit tests.
 
-### Owner
-Ali Amr
 
 ## D14
 
@@ -402,8 +376,6 @@ Chose Option 2. It prevents abandoned active missions and keeps Admin unit utili
 * Team's response: Accepted
 * Reason: Prevents orphaned on-duty operators and protects active missions from being dropped on sign-out.
 
-### Owner
-Ali Amr
 
 ## D15
 
@@ -431,8 +403,6 @@ Chose Option 2 (`007_dispatch_priority_index.sql`). In `EXPLAIN ANALYZE` on a te
 * Team's response: Accepted
 * Reason: Removes the sort from the dispatch query and lets it scale better with the backlog.
 
-### Owner
-Abdelrahman Mohamed
 
 ## D16
 
@@ -458,10 +428,8 @@ Chose Option 2. Raw server-push WebSockets minimize client complexity across all
 ### AI input
 * Suggestion: Compared raw WebSockets vs. STOMP/SockJS and push-only vs. bidirectional GPS writes, recommending raw WebSockets with REST-only mutations and a versioned 4-field envelope.
 * Team's response: Accepted
-* Reason: Eliminates STOMP library friction for M2/M3/M4 and avoids duplicating transactional write paths.
+* Reason: Eliminates STOMP library friction for mobile, web, and simulator clients and avoids duplicating transactional write paths.
 
-### Owner
-Eyad Amr
 
 ## D17
 
@@ -478,7 +446,7 @@ Option 1: Accept unauthenticated sockets first and require an in-band `{"type": 
 * Cons: Adds an unauthenticated-socket state machine, per-socket auth timers, and an extra round-trip under a 1,000-operator Spike burst; rejecting new connections instead of closing stale zombie sockets would lock out reconnecting mobile operators.
 
 Option 2: Handshake JWT validation (`Authorization` header or `?token=` query param, rejecting REST query tokens and omitting query strings from access logs) + "latest connection wins" (`WS 4001`) for Operators/Citizens and multi-tab support for Admins
-* Pros: Rejects bad tokens with HTTP `401` before allocating WebSocket session state; one-line client setup for M2/M3/M4; cleanly evicts zombie sockets (`4001`, stop auto-reconnect) without blocking reconnecting devices; allows Admins to monitor from multiple tabs.
+* Pros: Rejects bad tokens with HTTP `401` before allocating WebSocket session state; one-line client setup for mobile, web, and simulator clients; cleanly evicts zombie sockets (`4001`, stop auto-reconnect) without blocking reconnecting devices; allows Admins to monitor from multiple tabs.
 * Cons: Browser clients pass the JWT in the WebSocket URL, requiring strict log hygiene (no query-string logging) and `wss://` in production.
 
 ### Choice and reason
@@ -489,8 +457,6 @@ Chose Option 2. Handshake auth avoids unauthenticated-socket complexity under Sp
 * Team's response: Accepted
 * Reason: Simpler handshake under 1,000-socket bursts and safer recovery when mobile clients reconnect.
 
-### Owner
-Eyad Amr
 
 ## D18
 
@@ -498,7 +464,7 @@ Eyad Amr
 * Decision: Decouple dispatch into an asynchronous background drainer (`dispatchDrainExecutor`) returning `201 PENDING` immediately, coalesce Admin GPS updates in 500 ms batches with slow-consumer eviction (`WS 4002`), and support opt-in live Citizen WebSocket pushes by adding `i.citizen_id` to stored-procedure outputs (with Citizens hydrating via `GET /api/incidents/mine`).
 
 ### Context
-Under Stress and Spike tiers (500–1,000 operators sending GPS every 2–3 s and 1,000-incident bursts), synchronous dispatch inside `POST /api/incidents` and unbatched per-ping Admin broadcasts would stall HTTP threads and overwhelm Admin browsers. Citizens using the mobile app also needed live incident status updates without forcing the M5 Citizen load-test script to open 100+ WebSockets.
+Under Stress and Spike tiers (500 to 1,000 operators sending GPS every 2 to 3 s and 1,000-incident bursts), synchronous dispatch inside `POST /api/incidents` and unbatched per-ping Admin broadcasts would stall HTTP threads and overwhelm Admin browsers. Citizens using the mobile app also needed live incident status updates without forcing the Citizen load-test script to open 100+ WebSockets.
 
 ### Options considered
 
@@ -507,7 +473,7 @@ Option 1: Keep synchronous dispatch inside HTTP handlers, push every GPS ping in
 * Cons: Ties citizen report latency to dispatch lock contention; floods Admin browsers with up to 500 individual WS frames/sec; leaves mobile Citizens polling for status changes.
 
 Option 2: Async `DispatchService` drainer + 500 ms `AdminLocationBatcher` with bounded per-session queues (`WS 4002`) + opt-in Citizen WS via `i.citizen_id` in procedure outputs and `GET /api/incidents/mine` hydration
-* Pros: Keeps `POST /api/incidents` fast and non-blocking; caps Admin GPS traffic to 2 batched frames/sec; isolates slow browsers (`4002`) so dispatch and other clients are unaffected; gives mobile Citizens live `incident_updated` pushes while M5 load scripts stay WS-free and reconnects reuse `GET /api/incidents/mine` without extra DB queries on connect.
+* Pros: Keeps `POST /api/incidents` fast and non-blocking; caps Admin GPS traffic to 2 batched frames/sec; isolates slow browsers (`4002`) so dispatch and other clients are unaffected; gives mobile Citizens live `incident_updated` pushes while citizen load scripts stay WS-free and reconnects reuse `GET /api/incidents/mine` without extra DB queries on connect.
 * Cons: Requires a `5 s` `@Scheduled` fallback sweep and re-applying `002_procedures.sql` to expose `i.citizen_id`.
 
 ### Choice and reason
@@ -518,5 +484,3 @@ Chose Option 2. In the 1,000-operator benchmark, REST `p95` rose by only 1.38% (
 * Team's response: Accepted
 * Reason: Protects REST latency under Spike bursts and delivers live Citizen updates without burdening load tests.
 
-### Owner
-Eyad Amr

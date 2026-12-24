@@ -1,4 +1,4 @@
-# EDOS Phase 2 Load-Test Simulator (Members 4 & 5)
+# EDOS load-test simulator
 
 ## Shared Simulation Config (`config/simulation_config.json`)
 
@@ -53,7 +53,7 @@ BASE_URL=http://<SERVER_LAN_IP>:8080 TIER=stress docker compose --profile citize
 
 ## Full Benchmark Runner (`src/benchmark.py`)
 
-Runs the full Phase 2 benchmark lifecycle (optional `--warmup-run`, DB reset, pre-flight check, operator readiness wait, citizen load, backlog drain polling, operator shutdown, `verify_no_double_assignments.sql`, and JSON report export to `loadtest/results/<tag>/<tier>.json`):
+Runs the full benchmark lifecycle (optional `--warmup-run`, DB reset, pre-flight check, operator readiness wait, citizen load, backlog drain polling, operator shutdown, `verify_no_double_assignments.sql`, and JSON report export to `loadtest/results/<tag>/<tier>.json`):
 
 ```bash
 # Single machine (local operators + local MySQL)

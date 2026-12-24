@@ -1,4 +1,4 @@
-# EDOS Phase 2 WebSocket contract
+# EDOS WebSocket contract
 
 Connect to `ws://<host>:8080/ws` using the same JWT as the REST API. Browser clients use `/ws?token=<jwt>`. Native and Python clients can send `Authorization: Bearer <jwt>` or use the query parameter. When an Authorization header is present, the handshake uses that header. REST endpoints require header authentication. Use `wss://` when the server is behind TLS.
 
@@ -43,7 +43,7 @@ The server sends text JSON frames and standard WebSocket Ping control frames. We
 {"v":1,"type":"operator_status_changed","timestamp":"2026-12-19T20:15:01.124Z","data":{"operatorId":12,"dutyStatus":"ON_MISSION","lat":null,"lon":null,"activeIncidentId":101,"updatedAt":"2026-12-19T20:15:01.120Z"}}
 ```
 
-**`operator_locations_batch`** goes to all Admins on the configured 500–1,000 ms tick when coordinates are available. Each item includes only coordinates, operator ID, and the location timestamp.
+**`operator_locations_batch`** goes to all Admins on the configured 500 to 1,000 ms tick when coordinates are available. Each item includes only coordinates, operator ID, and the location timestamp.
 
 ```json
 {"v":1,"type":"operator_locations_batch","timestamp":"2026-12-19T20:15:02.000Z","data":{"updates":[{"operatorId":12,"lat":31.2002,"lon":29.9189,"updatedAt":"2026-12-19T20:15:01.988Z"}]}}
@@ -62,7 +62,7 @@ The server sends text JSON frames and standard WebSocket Ping control frames. We
 | WS `4500` | Heartbeat pong timeout or ping delivery failure (`SESSION_NOT_RELIABLE`) | Reconnect with jittered exponential backoff and hydrate again. |
 | WS `1006` | Abnormal disconnect, including a stalled connection or an upgrade rejection surfaced by the client | Check token validity after a failed upgrade and re-authenticate when necessary. Otherwise reconnect with jittered exponential backoff and hydrate again. |
 
-## M3 Admin browser
+## Admin browser
 
 Connect first and buffer deltas while fetching both REST snapshots. Apply incidents in status order `PENDING < ASSIGNED < ARRIVED < RESOLVED`, merging late metadata from `incident_created` without downgrading status. Ignore location updates for off-duty units. Use a clean benchmark database or active-status filters to stay within the 5,000-incident snapshot cap.
 
@@ -106,7 +106,7 @@ async function openAdminFeed(apiBase, jwt, applySnapshot, applyEvent) {
 }
 ```
 
-## M2 React Native
+## React Native mobile app
 
 Operators connect before calling `POST /api/operators/duty/on`. Handle `assignment_pushed` idempotently by `assignmentId`. Hydrated `ARRIVED` frames restore the active mission state. Citizens can opt in and hydrate with `GET /api/incidents/mine`, then apply their own incident transitions in status order. Keep the assignment deduplication state and status view across reconnects.
 
@@ -121,7 +121,7 @@ function openEdosFeed(host, jwt, onEvent, onClose) {
 }
 ```
 
-## M4 Python Operator simulator
+## Python operator simulator
 
 Read frames continuously in a dedicated coroutine and queue assignments by ID. Keep the reader alive during REST calls. The next assignment can arrive before the previous resolve response returns.
 
@@ -163,7 +163,7 @@ async def run_operator(host, jwt, run_rest_workflow):
             await asyncio.gather(reader, workflow, return_exceptions=True)
 ```
 
-## M5 Citizen load generator
+## Citizen load generator
 
 Send `POST /api/incidents` with the Citizen JWT in the Authorization header. The HTTP `201` response returns `PENDING`. Leave WebSockets disconnected during the Citizen load run.
 
