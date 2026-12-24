@@ -58,7 +58,7 @@ EDOS/
 ├── frontend/      Angular 21 admin live map and SQL statistics dashboard
 ├── loadtest/      Python asyncio simulators, shared config, street graph, saved results
 ├── scripts/       Concurrency proofs, SQL invariant verifier, live demo driver
-└── docs/          Technical report (PDF/LaTeX/Markdown), WebSocket contract, decision log, images
+└── docs/          Technical report (PDF/Markdown), WebSocket contract, decision log, images
 ```
 
 </details>

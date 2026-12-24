@@ -131,16 +131,21 @@ In an isolated `EXPLAIN ANALYZE` test on 10,000 `PENDING` rows (`loadtest/explai
 
 ### Before and after tuning (`loadtest/results/`)
 
+Both `before_tuning` and `after_tuning` runs used the same InnoDB settings (`innodb_flush_log_at_trx_commit=2`, `sync_binlog=0`, 1 GB buffer pool) so per-commit disk fsync stalls did not hide SQL and index changes.
+
 | Tier | Metric | Before tuning | After tuning |
 | :--- | :--- | :---: | :---: |
 | Baseline | `POST /api/incidents` avg / p95 | 7.64 / 8.84 ms | 6.41 / 8.28 ms |
 | Baseline | Operator API avg / p95 / p99 | 7.62 / 8.84 / 19.57 ms | 6.33 / 8.52 / 12.61 ms |
+| Baseline | `PUT /api/operators/location` p99 / max | 12.93 / 712.13 ms | 11.00 / 39.96 ms |
 | Stress | `POST /api/incidents` avg / p95 | 18.87 / 8.69 ms | 23.26 / 12.03 ms |
 | Stress | Operator API avg / p95 / p99 | 15.31 / 8.40 / 291.62 ms | 17.48 / 8.41 / 164.76 ms |
+| Stress | `PUT /api/operators/location` p99 / max | 345.84 / 2,862.61 ms | 189.06 / 2,782.02 ms |
 | Spike | `POST /api/incidents` avg / p95 | 168.48 / 663.68 ms | 139.37 / 421.28 ms |
 | Spike | Operator API avg / p95 / p99 | 56.02 / 82.66 / 1,987.07 ms | 6.67 / 8.10 / 89.23 ms |
+| Spike | `PUT /api/operators/location` p99 / max | 2,141.79 / 5,748.98 ms | 12.75 / 501.62 ms |
 
-The largest gains appeared on the 1,000-operator Spike burst, where `POST /api/incidents` p95 fell from `663.68 ms` to `421.28 ms` and operator API p99 fell from `1,987.07 ms` to `89.23 ms`. Remaining Stress tail latency comes from `sp_dispatch_next()` computing `ST_Distance_Sphere()` across all `AVAILABLE` operators without a bounding-box pre-filter, plus periodic admin stats queries scanning `incidents` by `created_at` without a leading index on `created_at`.
+The largest gains appeared on the 1,000-operator Spike burst, where `POST /api/incidents` p95 fell from `663.68 ms` to `421.28 ms`, operator API p99 fell from `1,987.07 ms` to `89.23 ms`, and `PUT /api/operators/location` p99 fell from `2,141.79 ms` to `12.75 ms` (max `5,748.98 ms` to `501.62 ms`). Remaining Stress tail latency comes from `sp_dispatch_next()` computing `ST_Distance_Sphere()` across all `AVAILABLE` operators without a bounding-box pre-filter, plus periodic admin stats queries scanning `incidents` by `created_at` without a leading index on `created_at`.
 
 ## Verification and edge cases
 
