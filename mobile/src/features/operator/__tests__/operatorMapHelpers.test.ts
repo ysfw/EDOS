@@ -118,7 +118,7 @@ describe('operatorMapHelpers', () => {
       expect(osrmScene.route).toEqual(OSRM_ROUTE.points);
       expect(osrmScene.interactive).toBe(false);
       expect(osrmScene.showLegend).toBe(true);
-      expect(osrmScene.fitBoundsKey).toBe('mission-42-0');
+      expect(osrmScene.fitBoundsKey).toBe('mission-42-1-1-0');
       expect(osrmScene.incidents).toHaveLength(1);
       expect(osrmScene.operators).toHaveLength(1);
       expect(osrmScene.operators?.[0].activeIncidentId).toBe(108);
@@ -183,7 +183,55 @@ describe('operatorMapHelpers', () => {
 
       expect(sceneA.fitBoundsKey).toBe(sceneB.fitBoundsKey);
       expect(sceneRecentered.fitBoundsKey).not.toBe(sceneA.fitBoundsKey);
-      expect(sceneNextMission.fitBoundsKey).toBe('mission-43-0');
+      expect(sceneNextMission.fitBoundsKey).toBe('mission-43-1-0-0');
+    });
+
+    it('updates fitBoundsKey when GPS or first route loads, then stays stable across subsequent updates', () => {
+      const noGpsNoRoute = buildOperatorMapScene({
+        operatorId: 7,
+        operatorLabel: 'Unit 7',
+        dutyStatus: 'ON_MISSION',
+        operatorCoords: null,
+        activeMission: BASE_MISSION,
+        route: null,
+        recenterTick: 0,
+        locationMode: 'gps',
+      });
+      const gpsNoRoute = buildOperatorMapScene({
+        operatorId: 7,
+        operatorLabel: 'Unit 7',
+        dutyStatus: 'ON_MISSION',
+        operatorCoords: TELEMETRY_COORDS,
+        activeMission: BASE_MISSION,
+        route: null,
+        recenterTick: 0,
+        locationMode: 'gps',
+      });
+      const gpsAndRoute = buildOperatorMapScene({
+        operatorId: 7,
+        operatorLabel: 'Unit 7',
+        dutyStatus: 'ON_MISSION',
+        operatorCoords: TELEMETRY_COORDS,
+        activeMission: BASE_MISSION,
+        route: OSRM_ROUTE,
+        recenterTick: 0,
+        locationMode: 'gps',
+      });
+      const gpsMovedAndRouteRecalculated = buildOperatorMapScene({
+        operatorId: 7,
+        operatorLabel: 'Unit 7',
+        dutyStatus: 'ON_MISSION',
+        operatorCoords: { lat: 31.217, lon: 29.953 },
+        activeMission: BASE_MISSION,
+        route: FALLBACK_ROUTE,
+        recenterTick: 0,
+        locationMode: 'gps',
+      });
+
+      expect(noGpsNoRoute.fitBoundsKey).toBe('mission-42-0-0-0');
+      expect(gpsNoRoute.fitBoundsKey).toBe('mission-42-1-0-0');
+      expect(gpsAndRoute.fitBoundsKey).toBe('mission-42-1-1-0');
+      expect(gpsMovedAndRouteRecalculated.fitBoundsKey).toBe('mission-42-1-1-0');
     });
 
     it('uses mission-pending fitBoundsKey when activeMission lacks coordinates yet', () => {

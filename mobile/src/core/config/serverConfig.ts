@@ -24,7 +24,11 @@ function isValidHostname(hostname: string): boolean {
 export function getDefaultServerBaseUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
   if (envUrl) {
-    return normalizeBaseUrl(envUrl);
+    try {
+      return normalizeBaseUrl(envUrl);
+    } catch {
+      // Ignore malformed build-time env values so startup falls back cleanly.
+    }
   }
   return Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
 }

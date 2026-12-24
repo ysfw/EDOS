@@ -13,7 +13,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 
-import { deriveWsUrl, normalizeBaseUrl } from '../config/serverConfig';
+import { deriveWsUrl, getDefaultServerBaseUrl, normalizeBaseUrl } from '../config/serverConfig';
 
 describe('serverConfig', () => {
   describe('normalizeBaseUrl', () => {
@@ -64,6 +64,29 @@ describe('serverConfig', () => {
     it('converts https:// to wss:// and appends /ws', () => {
       expect(deriveWsUrl('https://edos.alex.eg/api/')).toBe('wss://edos.alex.eg/ws');
       expect(deriveWsUrl('https://edos.alex.eg:8443')).toBe('wss://edos.alex.eg:8443/ws');
+    });
+  });
+
+  describe('getDefaultServerBaseUrl', () => {
+    const originalEnvUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
+
+    afterEach(() => {
+      if (originalEnvUrl === undefined) {
+        delete process.env.EXPO_PUBLIC_API_BASE_URL;
+      } else {
+        process.env.EXPO_PUBLIC_API_BASE_URL = originalEnvUrl;
+      }
+    });
+
+    it('returns normalized EXPO_PUBLIC_API_BASE_URL when valid', () => {
+      process.env.EXPO_PUBLIC_API_BASE_URL = ' 192.168.1.14:8080/ ';
+      expect(getDefaultServerBaseUrl()).toBe('http://192.168.1.14:8080');
+    });
+
+    it('falls back cleanly to platform default when EXPO_PUBLIC_API_BASE_URL is malformed', () => {
+      process.env.EXPO_PUBLIC_API_BASE_URL = 'ftp://invalid host';
+      expect(() => getDefaultServerBaseUrl()).not.toThrow();
+      expect(getDefaultServerBaseUrl()).toBe('http://localhost:8080');
     });
   });
 });

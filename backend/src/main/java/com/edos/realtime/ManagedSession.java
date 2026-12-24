@@ -4,7 +4,6 @@ import com.edos.realtime.contract.WsCloseCodes;
 import com.edos.security.AuthUser;
 import jakarta.websocket.RemoteEndpoint;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -20,7 +19,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 @Slf4j
-@ConditionalOnProperty(name = "app.ws.enabled", havingValue = "true", matchIfMissing = true)
 public class ManagedSession {
     private final WebSocketSession raw;
     private final RemoteEndpoint.Async asyncRemote;

@@ -23,10 +23,13 @@ export interface WebSocketLike {
   close: (code?: number, reason?: string) => void;
 }
 
+export type SessionValidationResult = 'valid' | 'invalid' | 'unknown';
+
 export interface WsClientOptions {
   getWsUrl: () => string;
   getToken: () => string | null;
   isTokenExpired: (token: string) => boolean;
+  validateSession?: () => Promise<SessionValidationResult>;
   onEvent: (event: Exclude<WsServerEvent, { type: 'ignored' }>) => void;
   onStatusChange: (status: WsConnectionStatus) => void;
   onSuperseded: () => void;
@@ -97,6 +100,8 @@ export function createWsClient(options: WsClientOptions): WsClient {
   let retryTimerId: TimerHandle | null = null;
   let manualDisconnect = false;
   let waiters: ConnectionWaiter[] = [];
+  let consecutivePreOpen1006 = 0;
+  let validationInFlight = false;
 
   function setStatus(next: WsConnectionStatus): void {
     if (status === next) {
@@ -202,6 +207,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
     }
 
     activeSocket = ws;
+    let receivedConnectedEnvelope = false;
 
     ws.onopen = () => {
       if (ws !== activeSocket || gen !== generation) {
@@ -222,6 +228,8 @@ export function createWsClient(options: WsClientOptions): WsClient {
         return;
       }
       if (parsed.type === 'connected') {
+        receivedConnectedEnvelope = true;
+        consecutivePreOpen1006 = 0;
         attempt = 0;
         setStatus('connected');
         resolveWaiters();
@@ -246,6 +254,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
       generation += 1;
 
       if (manualDisconnect) {
+        consecutivePreOpen1006 = 0;
         clearRetryTimer();
         setStatus('disconnected');
         rejectWaiters('WebSocket disconnected.');
@@ -253,6 +262,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
       }
 
       if (event.code === WsCloseCode.SUPERSEDED) {
+        consecutivePreOpen1006 = 0;
         clearRetryTimer();
         setStatus('superseded');
         rejectWaiters('WebSocket session was superseded by another device.');
@@ -263,14 +273,67 @@ export function createWsClient(options: WsClientOptions): WsClient {
       if (event.code === WsCloseCode.ABNORMAL) {
         const currentToken = options.getToken();
         if (!currentToken || options.isTokenExpired(currentToken)) {
+          consecutivePreOpen1006 = 0;
           clearRetryTimer();
           setStatus('disconnected');
           rejectWaiters('WebSocket authentication token expired.');
           options.onAuthInvalid();
           return;
         }
+
+        if (receivedConnectedEnvelope) {
+          consecutivePreOpen1006 = 0;
+        } else {
+          consecutivePreOpen1006 += 1;
+        }
+
+        scheduleReconnect();
+
+        // Probe REST auth on repeated pre-open 1006 drops so server-rejected non-expired JWTs exit reconnecting.
+        if (
+          !receivedConnectedEnvelope &&
+          consecutivePreOpen1006 >= 2 &&
+          consecutivePreOpen1006 % 2 === 0 &&
+          !validationInFlight &&
+          options.validateSession
+        ) {
+          const probeGen = generation;
+          validationInFlight = true;
+          let probePromise: Promise<SessionValidationResult>;
+          try {
+            probePromise = options.validateSession();
+          } catch {
+            validationInFlight = false;
+            return;
+          }
+
+          void probePromise
+            .then((result) => {
+              if (
+                result !== 'invalid' ||
+                probeGen !== generation ||
+                manualDisconnect ||
+                status === 'connected'
+              ) {
+                return;
+              }
+              consecutivePreOpen1006 = 0;
+              clearRetryTimer();
+              generation += 1;
+              detachAndCloseActiveSocket(WsCloseCode.NORMAL, 'Auth invalid');
+              setStatus('disconnected');
+              rejectWaiters('WebSocket authentication token was rejected by the server.');
+              options.onAuthInvalid();
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              validationInFlight = false;
+            });
+        }
+        return;
       }
 
+      consecutivePreOpen1006 = 0;
       scheduleReconnect();
     };
   }
@@ -285,6 +348,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
 
   function disconnect(): void {
     manualDisconnect = true;
+    consecutivePreOpen1006 = 0;
     clearRetryTimer();
     attempt = 0;
     generation += 1;
@@ -322,6 +386,9 @@ export function createWsClient(options: WsClientOptions): WsClient {
 
       if (status === 'disconnected') {
         connect();
+      } else if (status === 'reconnecting' && activeSocket === null) {
+        // Wake immediately from backoff sleep instead of risking ensureConnected() timing out.
+        reconnectNow();
       }
     });
   }

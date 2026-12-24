@@ -30,7 +30,7 @@ export interface OperatorState {
 }
 
 export type OperatorAction =
-  | { type: 'duty_loaded'; duty: OperatorDuty }
+  | { type: 'duty_loaded'; duty: OperatorDuty; missionIdAtRequestStart?: number | null }
   | { type: 'duty_on_succeeded'; duty: OperatorDuty }
   | { type: 'duty_off_succeeded'; duty: OperatorDuty }
   | { type: 'duty_off_conflict' }
@@ -73,7 +73,28 @@ function mergeMissionStatus(
 export function operatorReducer(state: OperatorState, action: OperatorAction): OperatorState {
   switch (action.type) {
     case 'duty_loaded': {
-      const { duty } = action;
+      const { duty, missionIdAtRequestStart } = action;
+      const shouldClearResolvedMission =
+        duty.dutyStatus !== 'ON_MISSION' &&
+        state.activeMission !== null &&
+        missionIdAtRequestStart !== undefined &&
+        missionIdAtRequestStart !== null &&
+        state.activeMission.assignmentId === missionIdAtRequestStart;
+
+      if (shouldClearResolvedMission) {
+        // Server confirmed the pre-request mission is no longer active; clear it and block stale WS replays.
+        return {
+          ...state,
+          hasSyncedDuty: true,
+          dutyStatus: duty.dutyStatus,
+          activeMission: null,
+          resolvedAssignmentIds: appendResolvedId(state.resolvedAssignmentIds, missionIdAtRequestStart),
+          lastKnownLat: duty.lat ?? state.lastKnownLat,
+          lastKnownLon: duty.lon ?? state.lastKnownLon,
+          locationUpdatedAt: duty.updatedAt ?? state.locationUpdatedAt,
+        };
+      }
+
       const nextDutyStatus: OperatorDutyStatus =
         state.activeMission !== null ? 'ON_MISSION' : duty.dutyStatus;
       return {

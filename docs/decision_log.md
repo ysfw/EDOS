@@ -1,4 +1,4 @@
-# Smart Emergency Dispatch Optimization System (Part A, Phase 1) Decision Log
+# Smart Emergency Dispatch Optimization System (Part A, Phases 1 & 2) Decision Log
 ## D01
 
 * Date: 4-12-2026
@@ -433,3 +433,90 @@ Chose Option 2 (`007_dispatch_priority_index.sql`). In `EXPLAIN ANALYZE` on a te
 
 ### Owner
 Abdelrahman Mohamed
+
+## D16
+
+* Date: 19-12-2026
+* Decision: Use raw WebSockets (`/ws`) with a versioned 4-field JSON envelope (`v`, `type`, `timestamp`, `data`) strictly for server push, keeping all state mutations on the existing REST API.
+
+### Context
+Phase 2 requires real-time delivery to three heterogeneous clients: a React Native mobile app, an Angular admin web map, and a Python `asyncio` load-test simulator scaling to 1,000 concurrent operators. The team needed a wire protocol and mutation boundary that would stay simple across all three stacks without weakening MySQL stored-procedure transactional guarantees.
+
+### Options considered
+
+Option 1: STOMP over SockJS with bidirectional WebSocket mutations
+* Pros: Built-in Spring topic routing and pub/sub abstractions.
+* Cons: Adds STOMP framing overhead and client-library friction in React Native and Python `asyncio` at 1,000 concurrent sockets; duplicating REST mutation handlers over WebSockets splits validation, HTTP status semantics, and transactional audit paths.
+
+Option 2: Raw WebSockets (`/ws`) + versioned 4-field JSON envelope, push-only (all writes on REST)
+* Pros: Native zero-dependency WebSocket support in browsers, React Native, and Python `websockets`; minimal per-frame overhead at 1,000 sockets; keeps every write on the proven Phase 1 REST + MySQL stored-procedure path; clean rollback via `WS_ENABLED=false`.
+* Cons: Requires implementing role-based session routing, heartbeats, and reconnect hydration in the Spring server.
+
+### Choice and reason
+Chose Option 2. Raw server-push WebSockets minimize client complexity across all three stacks and keep REST + stored procedures as the single source of truth for all writes.
+
+### AI input
+* Suggestion: Compared raw WebSockets vs. STOMP/SockJS and push-only vs. bidirectional GPS writes, recommending raw WebSockets with REST-only mutations and a versioned 4-field envelope.
+* Team's response: Accepted
+* Reason: Eliminates STOMP library friction for M2/M3/M4 and avoids duplicating transactional write paths.
+
+### Owner
+Eyad Amr
+
+## D17
+
+* Date: 19-12-2026
+* Decision: Authenticate WebSocket connections during the HTTP upgrade handshake via `Authorization: Bearer <jwt>` or `?token=<jwt>` (rejecting invalid clients with HTTP `401` before session allocation) and enforce "latest connection wins" (`WS 4001`) for Operators and Citizens while allowing multi-tab sessions for Admins.
+
+### Context
+Browser `WebSocket` APIs cannot attach custom `Authorization` headers, while Python and native clients prefer header-based JWTs. Additionally, mobile network switches can leave zombie sockets in memory for an operator who has already reconnected.
+
+### Options considered
+
+Option 1: Accept unauthenticated sockets first and require an in-band `{"type": "auth", "token": "..."}` message within a timeout; reject duplicate connections
+* Pros: Keeps JWTs out of browser upgrade URLs.
+* Cons: Adds an unauthenticated-socket state machine, per-socket auth timers, and an extra round-trip under a 1,000-operator Spike burst; rejecting new connections instead of closing stale zombie sockets would lock out reconnecting mobile operators.
+
+Option 2: Handshake JWT validation (`Authorization` header or `?token=` query param, rejecting REST query tokens and omitting query strings from access logs) + "latest connection wins" (`WS 4001`) for Operators/Citizens and multi-tab support for Admins
+* Pros: Rejects bad tokens with HTTP `401` before allocating WebSocket session state; one-line client setup for M2/M3/M4; cleanly evicts zombie sockets (`4001`, stop auto-reconnect) without blocking reconnecting devices; allows Admins to monitor from multiple tabs.
+* Cons: Browser clients pass the JWT in the WebSocket URL, requiring strict log hygiene (no query-string logging) and `wss://` in production.
+
+### Choice and reason
+Chose Option 2. Handshake auth avoids unauthenticated-socket complexity under Spike bursts, and "latest connection wins" prevents zombie mobile sockets from stealing live assignments.
+
+### AI input
+* Suggestion: Outlined the trade-off between handshake `?token=` validation vs. an in-band auth state machine, and proposed `WS 4001` single-session replacement for Operators/Citizens alongside multi-tab Admin sessions.
+* Team's response: Accepted
+* Reason: Simpler handshake under 1,000-socket bursts and safer recovery when mobile clients reconnect.
+
+### Owner
+Eyad Amr
+
+## D18
+
+* Date: 20-12-2026
+* Decision: Decouple dispatch into an asynchronous background drainer (`dispatchDrainExecutor`) returning `201 PENDING` immediately, coalesce Admin GPS updates in 500 ms batches with slow-consumer eviction (`WS 4002`), and support opt-in live Citizen WebSocket pushes by adding `i.citizen_id` to stored-procedure outputs (with Citizens hydrating via `GET /api/incidents/mine`).
+
+### Context
+Under Stress and Spike tiers (500–1,000 operators sending GPS every 2–3 s and 1,000-incident bursts), synchronous dispatch inside `POST /api/incidents` and unbatched per-ping Admin broadcasts would stall HTTP threads and overwhelm Admin browsers. Citizens using the mobile app also needed live incident status updates without forcing the M5 Citizen load-test script to open 100+ WebSockets.
+
+### Options considered
+
+Option 1: Keep synchronous dispatch inside HTTP handlers, push every GPS ping individually to Admins, and keep Citizens polling-only
+* Pros: Fewer background executors and no change to stored-procedure result columns.
+* Cons: Ties citizen report latency to dispatch lock contention; floods Admin browsers with up to 500 individual WS frames/sec; leaves mobile Citizens polling for status changes.
+
+Option 2: Async `DispatchService` drainer + 500 ms `AdminLocationBatcher` with bounded per-session queues (`WS 4002`) + opt-in Citizen WS via `i.citizen_id` in procedure outputs and `GET /api/incidents/mine` hydration
+* Pros: Keeps `POST /api/incidents` fast and non-blocking; caps Admin GPS traffic to 2 batched frames/sec; isolates slow browsers (`4002`) so dispatch and other clients are unaffected; gives mobile Citizens live `incident_updated` pushes while M5 load scripts stay WS-free and reconnects reuse `GET /api/incidents/mine` without extra DB queries on connect.
+* Cons: Requires a `5 s` `@Scheduled` fallback sweep and re-applying `002_procedures.sql` to expose `i.citizen_id`.
+
+### Choice and reason
+Chose Option 2. In the 1,000-operator benchmark, REST `p95` rose by only 1.38% (`23.56 ms -> 23.89 ms`) with `0` HikariCP pending connections, clean slow-consumer eviction, and `0` SQL invariant violations.
+
+### AI input
+* Suggestion: Proposed the async drainer, 500 ms location batcher with `4002` slow-consumer eviction, and adding `i.citizen_id` to the three lifecycle stored procedures while making Citizen WebSockets opt-in with `GET /api/incidents/mine` hydration.
+* Team's response: Accepted
+* Reason: Protects REST latency under Spike bursts and delivers live Citizen updates without burdening load tests.
+
+### Owner
+Eyad Amr

@@ -24,16 +24,6 @@ import java.util.NoSuchElementException;
 @RequiredArgsConstructor
 public class OperatorService {
 
-    private static final String SELECT_DUTY_SQL = """
-            SELECT o.operator_id, o.duty_status,
-                   ST_Latitude(l.coordinates) AS latitude,
-                   ST_Longitude(l.coordinates) AS longitude,
-                   l.updated_at
-            FROM operators o
-            JOIN operator_current_locations l ON l.operator_id = o.operator_id
-            WHERE o.operator_id = ?
-            """;
-
     private static final String SELECT_DUTY_STATUS_SQL = """
             SELECT o.operator_id, o.duty_status,
                    ST_Latitude(ocl.coordinates) AS latitude,
@@ -90,14 +80,8 @@ public class OperatorService {
 
     public OperatorDutyResponse updateLocation(long operatorId, LocationUpdateRequest req) {
         validateCoordinates(req);
-        jdbc.update(
-                "INSERT INTO operator_current_locations (operator_id, coordinates, updated_at) " +
-                "VALUES (?, ST_SRID(POINT(?, ?), " + IncidentConstants.SRID_WGS84 + "), CURRENT_TIMESTAMP(3)) " +
-                "ON DUPLICATE KEY UPDATE coordinates = ST_SRID(POINT(?, ?), " + IncidentConstants.SRID_WGS84 + "), " +
-                "updated_at = CURRENT_TIMESTAMP(3)",
-                operatorId, req.lon(), req.lat(), req.lon(), req.lat()
-        );
-        OperatorDutyResponse duty = jdbc.queryForObject(SELECT_DUTY_SQL, (rs, rowNum) -> mapDuty(rs), operatorId);
+        OperatorDutyResponse duty = jdbc.queryForObject("CALL sp_update_operator_location(?, ?, ?)",
+                (rs, rowNum) -> mapDuty(rs), operatorId, req.lat(), req.lon());
         realtimeEventPublisher.publishOperatorLocation(
                 duty.operatorId(), duty.latitude(), duty.longitude(), duty.updatedAt(), duty.dutyStatus());
         return duty;

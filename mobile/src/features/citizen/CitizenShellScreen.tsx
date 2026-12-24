@@ -16,6 +16,7 @@ import type { CitizenIncident } from '../../core/state/citizenStore';
 import { BrandHeader } from '../../shared/components/BrandHeader';
 import { getWsStatusDisplay } from '../../shared/components/WsStatusPill';
 import { colors, radii, spacing } from '../../shared/theme';
+import { ServerSettingsModal } from '../auth/ServerSettingsModal';
 import { CitizenFilterTab, filterCitizenIncidents } from './citizenHelpers';
 import { IncidentCard } from './IncidentCard';
 import { IncidentDetailView } from './IncidentDetailView';
@@ -29,7 +30,7 @@ type CitizenView =
 const RECENT_LIMIT_CAP = 100;
 
 export function CitizenShellScreen() {
-  const { session, apiClient, logout } = useAuth();
+  const { session, serverBaseUrl, apiClient, logout } = useAuth();
   const { wsStatus, reconnectWs, citizenState, citizenIncidents, dispatchCitizen, syncError } =
     useRealtime();
 
@@ -38,6 +39,7 @@ export function CitizenShellScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [settingsVisible, setSettingsVisible] = useState(false);
 
   const mountedRef = useRef(true);
 
@@ -137,6 +139,7 @@ export function CitizenShellScreen() {
 
   const wsDisplay = getWsStatusDisplay(wsStatus);
   const bannerError = refreshError ?? syncError;
+  const displayServerHost = serverBaseUrl.replace(/^https?:\/\//, '');
 
   const tabs: ReadonlyArray<{ key: CitizenFilterTab; label: string; count: number }> = [
     { key: 'active', label: 'Active', count: activeIncidents.length },
@@ -153,6 +156,37 @@ export function CitizenShellScreen() {
         signingOut={signingOut}
       />
 
+      <View style={styles.subBar}>
+        <Text style={styles.serverHostText} numberOfLines={1}>
+          {displayServerHost}
+        </Text>
+        <View style={styles.subBarActions}>
+          {wsStatus === 'reconnecting' || wsStatus === 'disconnected' ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={reconnectWs}
+              style={({ pressed }) => [
+                styles.reconnectButton,
+                pressed ? styles.reconnectButtonPressed : null,
+              ]}
+            >
+              <Text style={styles.reconnectButtonText}>Reconnect</Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Server Settings"
+            onPress={() => setSettingsVisible(true)}
+            style={({ pressed }) => [
+              styles.serverButton,
+              pressed ? styles.reconnectButtonPressed : null,
+            ]}
+          >
+            <Text style={styles.serverButtonText}>Server</Text>
+          </Pressable>
+        </View>
+      </View>
+
       {bannerError ? (
         <View style={styles.alertStrip} accessibilityRole="alert">
           <Text style={styles.alertText}>{bannerError}</Text>
@@ -162,22 +196,6 @@ export function CitizenShellScreen() {
             onPress={() => void refreshIncidents()}
           >
             <Text style={styles.retrySyncLink}>Retry sync</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {wsStatus === 'disconnected' ? (
-        <View style={styles.reconnectStrip}>
-          <Text style={styles.reconnectText}>Live updates paused while offline.</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={reconnectWs}
-            style={({ pressed }) => [
-              styles.reconnectButton,
-              pressed ? styles.reconnectButtonPressed : null,
-            ]}
-          >
-            <Text style={styles.reconnectButtonText}>Reconnect</Text>
           </Pressable>
         </View>
       ) : null}
@@ -275,6 +293,11 @@ export function CitizenShellScreen() {
           <Text style={styles.primaryButtonText}>Report Emergency</Text>
         </Pressable>
       </View>
+
+      <ServerSettingsModal
+        visible={settingsVisible}
+        onClose={() => setSettingsVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -306,7 +329,7 @@ const styles = StyleSheet.create({
     color: colors.dangerInk,
     textDecorationLine: 'underline',
   },
-  reconnectStrip: {
+  subBar: {
     paddingHorizontal: spacing.lg,
     paddingVertical: 8,
     backgroundColor: colors.surface,
@@ -317,10 +340,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  reconnectText: {
+  serverHostText: {
     flex: 1,
     fontSize: 12,
     color: colors.inkMuted,
+  },
+  subBarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexShrink: 0,
   },
   reconnectButton: {
     paddingHorizontal: 10,
@@ -329,6 +358,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderStrong,
     backgroundColor: colors.surface,
+  },
+  serverButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.chip,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  serverButtonText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.inkSecondary,
   },
   reconnectButtonPressed: {
     backgroundColor: colors.surfaceMuted,

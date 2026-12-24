@@ -3,10 +3,65 @@
 --          = 10*(now in minutes) - 10*(created_at in minutes - severity)
 -- "now" is the same for every row, so highest priority first is the same
 -- as smallest (created_at - severity minutes) first. That value never changes.
-ALTER TABLE incidents
-    ADD COLUMN priority_key DATETIME(3)
-        GENERATED ALWAYS AS (created_at - INTERVAL severity MINUTE) STORED,
-    ADD KEY idx_incidents_dispatch (status, priority_key, created_at);
+SET @col_extra := (
+    SELECT EXTRA
+      FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'incidents'
+       AND column_name = 'priority_key'
+);
+
+SET @has_idx := EXISTS (
+    SELECT 1
+      FROM information_schema.statistics
+     WHERE table_schema = DATABASE()
+       AND table_name = 'incidents'
+       AND index_name = 'idx_incidents_dispatch'
+);
+
+-- If priority_key was previously created as STORED, drop index + column so it can be recreated as VIRTUAL
+SET @drop_stored_sql := IF(
+    @col_extra LIKE '%STORED%',
+    IF(
+        @has_idx = 1,
+        'ALTER TABLE incidents DROP INDEX idx_incidents_dispatch, DROP COLUMN priority_key',
+        'ALTER TABLE incidents DROP COLUMN priority_key'
+    ),
+    'SELECT 1'
+);
+PREPARE stmt FROM @drop_stored_sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @add_col_sql := IF(
+    NOT EXISTS (
+        SELECT 1
+          FROM information_schema.columns
+         WHERE table_schema = DATABASE()
+           AND table_name = 'incidents'
+           AND column_name = 'priority_key'
+    ),
+    'ALTER TABLE incidents ADD COLUMN priority_key DATETIME(3) GENERATED ALWAYS AS (created_at - INTERVAL severity MINUTE) VIRTUAL, ALGORITHM=INPLACE',
+    'SELECT 1'
+);
+PREPARE stmt FROM @add_col_sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @add_idx_sql := IF(
+    NOT EXISTS (
+        SELECT 1
+          FROM information_schema.statistics
+         WHERE table_schema = DATABASE()
+           AND table_name = 'incidents'
+           AND index_name = 'idx_incidents_dispatch'
+    ),
+    'ALTER TABLE incidents ADD KEY idx_incidents_dispatch (status, priority_key, created_at)',
+    'SELECT 1'
+);
+PREPARE stmt FROM @add_idx_sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 DELIMITER //
 
@@ -14,7 +69,6 @@ DROP PROCEDURE IF EXISTS sp_dispatch_next //
 
 CREATE PROCEDURE sp_dispatch_next()
 BEGIN
-    DECLARE v_now           DATETIME(3);
     DECLARE v_cand_inc_id   BIGINT UNSIGNED;
     DECLARE v_incident_id   BIGINT UNSIGNED;
     DECLARE v_incident_loc  POINT;
@@ -61,7 +115,6 @@ BEGIN
                 LEAVE dispatch_block;
             END IF;
 
-            SET v_now         = CURRENT_TIMESTAMP(3);
             SET v_cand_inc_id = NULL;
             SET v_not_found   = 0;
 
