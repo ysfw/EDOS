@@ -3,6 +3,7 @@
 import {
   computeReconnectDelayMs,
   createWsClient,
+  SessionValidationResult,
   WebSocketCloseEventLike,
   WebSocketLike,
   WebSocketMessageEventLike,
@@ -216,6 +217,7 @@ describe('wsClient', () => {
     token?: string | null;
     expired?: boolean;
     randomValue?: number;
+    validateSession?: () => Promise<SessionValidationResult>;
   }) {
     const sockets: FakeWebSocket[] = [];
     const events: Array<Exclude<WsServerEvent, { type: 'ignored' }>> = [];
@@ -229,6 +231,7 @@ describe('wsClient', () => {
       getWsUrl: () => overrides?.wsUrl ?? 'ws://192.168.1.10:8080/ws',
       getToken: () => token,
       isTokenExpired: () => expired,
+      validateSession: overrides?.validateSession,
       onEvent: (event) => events.push(event),
       onStatusChange: (next) => statuses.push(next),
       onSuperseded,
@@ -373,11 +376,13 @@ describe('wsClient', () => {
     expect(validSetup.sockets).toHaveLength(2);
   });
 
-  it('retries with backoff on close codes 4002, 1001, and 1013', () => {
+  it('retries with backoff on close codes 4002, 1001, 1011, 1013, and 4500', () => {
     for (const code of [
       WsCloseCode.SLOW_CONSUMER,
       WsCloseCode.GOING_AWAY,
+      WsCloseCode.INTERNAL_ERROR,
       WsCloseCode.TRY_AGAIN_LATER,
+      WsCloseCode.SESSION_NOT_RELIABLE,
     ]) {
       const { client, sockets } = setup({ randomValue: 0 });
       client.connect();
@@ -430,5 +435,87 @@ describe('wsClient', () => {
     supersededRun.sockets[0].emitClose(WsCloseCode.SUPERSEDED);
     await expect(waitSuperseded).rejects.toThrow(/superseded/i);
     await expect(supersededRun.client.ensureConnected(5000)).rejects.toThrow(/superseded/i);
+  });
+
+  it('ensureConnected triggers immediate reconnect when sleeping in reconnecting backoff', async () => {
+    const { client, sockets } = setup({ randomValue: 0.9999 });
+    client.connect();
+    expect(sockets).toHaveLength(1);
+
+    // Drive attempt counter up so backoff is long (~4s-8s).
+    sockets[0].emitClose(WsCloseCode.ABNORMAL);
+    jest.advanceTimersByTime(1000);
+    sockets[1].emitClose(WsCloseCode.ABNORMAL);
+    jest.advanceTimersByTime(2000);
+    sockets[2].emitClose(WsCloseCode.ABNORMAL);
+    expect(client.getStatus()).toBe('reconnecting');
+    expect(sockets).toHaveLength(3);
+
+    // Calling ensureConnected() while sleeping in backoff must dial immediately without waiting.
+    const waitPromise = client.ensureConnected(2000);
+    expect(sockets).toHaveLength(4);
+    sockets[3].emitMessage(CONNECTED_FRAME);
+    await expect(waitPromise).resolves.toBeUndefined();
+    expect(client.getStatus()).toBe('connected');
+
+    // Advancing past the cancelled backoff timer must not spawn a duplicate socket.
+    jest.advanceTimersByTime(15000);
+    expect(sockets).toHaveLength(4);
+  });
+
+  it('probes validateSession on consecutive pre-open 1006 drops and stops when invalid', async () => {
+    const validateSession = jest.fn<Promise<SessionValidationResult>, []>().mockResolvedValue('invalid');
+    const { client, sockets, onAuthInvalid } = setup({
+      randomValue: 0,
+      validateSession,
+    });
+
+    const waitPromise = client.ensureConnected(10000);
+    expect(sockets).toHaveLength(1);
+
+    // 1st pre-open 1006: no probe yet.
+    sockets[0].emitClose(WsCloseCode.ABNORMAL);
+    expect(validateSession).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(500);
+    expect(sockets).toHaveLength(2);
+
+    // 2nd consecutive pre-open 1006: triggers probe, resolves 'invalid', stops retries, rejects waiter.
+    sockets[1].emitClose(WsCloseCode.ABNORMAL);
+    expect(validateSession).toHaveBeenCalledTimes(1);
+
+    await expect(waitPromise).rejects.toThrow(/rejected/i);
+    expect(onAuthInvalid).toHaveBeenCalledTimes(1);
+    expect(client.getStatus()).toBe('disconnected');
+
+    jest.advanceTimersByTime(60000);
+    expect(sockets).toHaveLength(2);
+  });
+
+  it('keeps reconnecting when validateSession resolves unknown on consecutive pre-open 1006 drops', async () => {
+    const validateSession = jest.fn<Promise<SessionValidationResult>, []>().mockResolvedValue('unknown');
+    const { client, sockets, onAuthInvalid } = setup({
+      randomValue: 0,
+      validateSession,
+    });
+
+    client.connect();
+    sockets[0].emitClose(WsCloseCode.ABNORMAL);
+    jest.advanceTimersByTime(500);
+    sockets[1].emitClose(WsCloseCode.ABNORMAL);
+    expect(validateSession).toHaveBeenCalledTimes(1);
+
+    // Attempt 2 backoff (random=0) => 1000ms; 3rd pre-open 1006 does not probe; 4th probes again.
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(onAuthInvalid).not.toHaveBeenCalled();
+    expect(sockets).toHaveLength(3);
+    sockets[2].emitClose(WsCloseCode.ABNORMAL);
+    expect(validateSession).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(sockets).toHaveLength(4);
+    sockets[3].emitClose(WsCloseCode.ABNORMAL);
+    expect(validateSession).toHaveBeenCalledTimes(2);
+    expect(onAuthInvalid).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { ApiError } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { isJwtExpired } from '../auth/sessionStorage';
@@ -16,7 +17,7 @@ import {
   operatorReducer,
   OperatorState,
 } from '../state/operatorStore';
-import { createWsClient, WsClient } from './wsClient';
+import { createWsClient, SessionValidationResult, WsClient } from './wsClient';
 import { WsConnectionStatus, WsServerEvent } from './wsTypes';
 
 const SUPERSEDED_NOTICE = 'Your account signed in on another device. Please sign in again.';
@@ -130,14 +131,18 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     let run: Promise<void> | null = null;
     run = (async () => {
       try {
+        const missionIdBeforeFetch = operatorStateRef.current.activeMission?.assignmentId ?? null;
         const duty = await client.getOperatorDuty();
         if (!isSessionCurrent(expectedToken)) return;
 
-        dispatchOperator({ type: 'duty_loaded', duty });
+        dispatchOperator({
+          type: 'duty_loaded',
+          duty,
+          missionIdAtRequestStart: missionIdBeforeFetch,
+        });
         setSyncError(null);
 
-        // Only run REST mission fallback when server reports ON_MISSION and WS hydration has not populated a mission yet.
-        if (duty.dutyStatus === 'ON_MISSION' && operatorStateRef.current.activeMission === null) {
+        if (duty.dutyStatus === 'ON_MISSION') {
           try {
             const assignment = await client.getActiveAssignment();
             if (!isSessionCurrent(expectedToken)) return;
@@ -179,12 +184,37 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
             }
           } catch (assignmentError) {
             if (!isSessionCurrent(expectedToken)) return;
-            if (
-              assignmentError instanceof ApiError &&
-              assignmentError.kind === 'HTTP' &&
-              (assignmentError.status === 404 || assignmentError.status === 401)
-            ) {
-              return;
+            if (assignmentError instanceof ApiError && assignmentError.kind === 'HTTP') {
+              if (assignmentError.status === 401) {
+                return;
+              }
+              if (assignmentError.status === 404) {
+                // Mission resolved between /duty and /assignments/active; re-fetch /duty once to clear state cleanly.
+                const missionIdBeforeRetry =
+                  operatorStateRef.current.activeMission?.assignmentId ?? null;
+                try {
+                  const refreshedDuty = await client.getOperatorDuty();
+                  if (!isSessionCurrent(expectedToken)) return;
+                  dispatchOperator({
+                    type: 'duty_loaded',
+                    duty: refreshedDuty,
+                    missionIdAtRequestStart: missionIdBeforeRetry,
+                  });
+                  setSyncError(null);
+                } catch (retryError) {
+                  if (!isSessionCurrent(expectedToken)) return;
+                  if (retryError instanceof ApiError && retryError.kind === 'HTTP') {
+                    if (retryError.status === 404) {
+                      void invalidateSessionRef.current(ACCOUNT_MISSING_NOTICE);
+                      return;
+                    }
+                    if (retryError.status === 401) {
+                      return;
+                    }
+                  }
+                }
+                return;
+              }
             }
             setSyncError(
               assignmentError instanceof Error
@@ -273,12 +303,46 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const handleWsEventRef = useRef(handleWsEvent);
   handleWsEventRef.current = handleWsEvent;
 
+  const validateSession = useCallback(async (): Promise<SessionValidationResult> => {
+    const currentSession = sessionRef.current;
+    if (!currentSession || bootStateRef.current !== 'authenticated') {
+      return 'unknown';
+    }
+    const expectedToken = currentSession.token;
+    const client = apiClientRef.current;
+    try {
+      if (currentSession.role === 'OPERATOR') {
+        await client.getOperatorDuty();
+      } else {
+        await client.getMyIncidents();
+      }
+      return isSessionCurrent(expectedToken) ? 'valid' : 'unknown';
+    } catch (error) {
+      if (!isSessionCurrent(expectedToken)) {
+        return 'unknown';
+      }
+      if (error instanceof ApiError && error.kind === 'HTTP') {
+        if (
+          error.status === 401 ||
+          (currentSession.role === 'OPERATOR' && error.status === 404)
+        ) {
+          return 'invalid';
+        }
+      }
+      return 'unknown';
+    }
+  }, [isSessionCurrent]);
+
+  const validateSessionRef = useRef(validateSession);
+  validateSessionRef.current = validateSession;
+
   const wsClient = useMemo<WsClient>(
     () =>
       createWsClient({
         getWsUrl: () => wsUrlRef.current,
         getToken: () => sessionRef.current?.token ?? null,
         isTokenExpired: (token) => isJwtExpired(token),
+        validateSession: () => validateSessionRef.current(),
         onEvent: (event) => handleWsEventRef.current(event),
         onStatusChange: (nextStatus) => {
           if (mountedRef.current) {
@@ -328,6 +392,20 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       wsClient.disconnect();
     };
   }, [activeRole, activeToken, bootState, dispatchCitizen, dispatchOperator, wsClient, wsUrl]);
+
+  useEffect(() => {
+    if (bootState !== 'authenticated' || !activeToken) {
+      return;
+    }
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        wsClient.reconnectNow();
+      }
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [activeToken, bootState, wsClient]);
 
   const ensureWsConnected = useCallback(
     (timeoutMs?: number) => wsClient.ensureConnected(timeoutMs),

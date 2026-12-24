@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,6 +19,7 @@ import { useTelemetry } from '../../core/telemetry/TelemetryContext';
 import { BrandHeader } from '../../shared/components/BrandHeader';
 import { WsStatusPill } from '../../shared/components/WsStatusPill';
 import { colors, incidentStatusColors, operatorStatusColors, radii, spacing } from '../../shared/theme';
+import { ServerSettingsModal } from '../auth/ServerSettingsModal';
 import { ActiveMissionCard } from './ActiveMissionCard';
 import { DemoLocationPanel } from './DemoLocationPanel';
 import {
@@ -36,7 +38,7 @@ const CONNECT_TIMEOUT_MS = 8000;
 const TELEMETRY_FAILURE_WARN_THRESHOLD = 3;
 
 export function OperatorShellScreen() {
-  const { session, operatorDutyStatus, apiClient, logout } = useAuth();
+  const { session, operatorDutyStatus, apiClient, logout, forceLocalSignOut } = useAuth();
   const {
     wsStatus,
     ensureWsConnected,
@@ -60,6 +62,8 @@ export function OperatorShellScreen() {
   const [busyControl, setBusyControl] = useState<BusyControl>(null);
   const [busyMissionAction, setBusyMissionAction] = useState<BusyMissionAction>(null);
   const [controlError, setControlError] = useState<string | null>(null);
+  const [showForceLocalSignOut, setShowForceLocalSignOut] = useState(false);
+  const [settingsVisible, setSettingsVisible] = useState(false);
   const [missionError, setMissionError] = useState<string | null>(null);
   const [resolutionNotice, setResolutionNotice] = useState<string | null>(null);
   const [retryingSync, setRetryingSync] = useState(false);
@@ -77,8 +81,15 @@ export function OperatorShellScreen() {
   }, []);
 
   const activeMission = operatorState.activeMission;
+  const prevMissionIdRef = useRef<number | null>(activeMission?.assignmentId ?? null);
   useEffect(() => {
+    const currentId = activeMission?.assignmentId ?? null;
     setMissionError(null);
+    // Clear stale resolution banners when a new mission starts while preserving notices set after returning to AVAILABLE or chaining.
+    if (currentId !== null && prevMissionIdRef.current !== currentId) {
+      setResolutionNotice(null);
+    }
+    prevMissionIdRef.current = currentId;
   }, [activeMission?.assignmentId]);
 
   const dutyStatus: OperatorDutyStatus =
@@ -129,6 +140,7 @@ export function OperatorShellScreen() {
     actionInFlightRef.current = true;
     setBusyControl('signout');
     setControlError(null);
+    setShowForceLocalSignOut(false);
     pauseTelemetry();
 
     try {
@@ -137,10 +149,18 @@ export function OperatorShellScreen() {
       if (!mountedRef.current) return;
       resumeTelemetry();
       const message = error instanceof Error ? error.message : 'Unable to sign out right now.';
+      const lower = message.toLowerCase();
       setControlError(message);
-      if (message.toLowerCase().includes('mission')) {
+      if (lower.includes('mission')) {
         dispatchOperator({ type: 'duty_off_conflict' });
         void syncOperatorState();
+      } else if (
+        lower.includes('unable to reach server') ||
+        lower.includes('timed out') ||
+        lower.includes('network') ||
+        lower.includes('connection')
+      ) {
+        setShowForceLocalSignOut(true);
       }
     } finally {
       actionInFlightRef.current = false;
@@ -150,6 +170,24 @@ export function OperatorShellScreen() {
     }
   }, [dispatchOperator, isOnMission, logout, pauseTelemetry, resumeTelemetry, syncOperatorState]);
 
+  const handleForceLocalSignOut = useCallback(() => {
+    Alert.alert(
+      'Force local sign out?',
+      'The server could not be reached, so your duty status will not be updated on the server. Sign out on this device anyway?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Sign Out Locally',
+          style: 'destructive',
+          onPress: () => {
+            pauseTelemetry();
+            void forceLocalSignOut();
+          },
+        },
+      ],
+    );
+  }, [forceLocalSignOut, pauseTelemetry]);
+
   const handleGoOnDuty = useCallback(async () => {
     if (actionInFlightRef.current) {
       return;
@@ -157,6 +195,7 @@ export function OperatorShellScreen() {
     actionInFlightRef.current = true;
     setBusyControl('duty_on');
     setControlError(null);
+    setShowForceLocalSignOut(false);
     setResolutionNotice(null);
 
     try {
@@ -198,6 +237,7 @@ export function OperatorShellScreen() {
     actionInFlightRef.current = true;
     setBusyControl('duty_off');
     setControlError(null);
+    setShowForceLocalSignOut(false);
     setResolutionNotice(null);
     pauseTelemetry();
 
@@ -347,18 +387,31 @@ export function OperatorShellScreen() {
             </View>
           ) : null}
         </View>
-        {wsStatus === 'disconnected' ? (
+        <View style={styles.subBarActions}>
+          {wsStatus === 'reconnecting' || wsStatus === 'disconnected' ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={reconnectWs}
+              style={({ pressed }) => [
+                styles.reconnectButton,
+                pressed ? styles.reconnectButtonPressed : null,
+              ]}
+            >
+              <Text style={styles.reconnectButtonText}>Reconnect</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
-            onPress={reconnectWs}
+            accessibilityLabel="Server Settings"
+            onPress={() => setSettingsVisible(true)}
             style={({ pressed }) => [
-              styles.reconnectButton,
+              styles.serverButton,
               pressed ? styles.reconnectButtonPressed : null,
             ]}
           >
-            <Text style={styles.reconnectButtonText}>Reconnect</Text>
+            <Text style={styles.serverButtonText}>Server</Text>
           </Pressable>
-        ) : null}
+        </View>
       </View>
 
       {syncError ? (
@@ -431,6 +484,15 @@ export function OperatorShellScreen() {
             {controlError ? (
               <View style={styles.errorBanner} accessibilityRole="alert">
                 <Text style={styles.errorText}>{controlError}</Text>
+                {showForceLocalSignOut && !isOnMission ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={handleForceLocalSignOut}
+                    style={styles.forceSignOutButton}
+                  >
+                    <Text style={styles.forceSignOutText}>Force local sign out</Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
 
@@ -547,6 +609,11 @@ export function OperatorShellScreen() {
           <DemoLocationPanel />
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <ServerSettingsModal
+        visible={settingsVisible}
+        onClose={() => setSettingsVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -576,6 +643,12 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     flexShrink: 1,
   },
+  subBarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexShrink: 0,
+  },
   awakePill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -596,6 +669,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderStrong,
     backgroundColor: colors.surface,
+  },
+  serverButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.chip,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  serverButtonText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.inkSecondary,
   },
   reconnectButtonPressed: {
     backgroundColor: colors.surfaceMuted,
@@ -707,10 +793,21 @@ const styles = StyleSheet.create({
     backgroundColor: colors.dangerBg,
     borderWidth: 1,
     borderColor: colors.dangerBorder,
+    gap: spacing.xs,
   },
   errorText: {
     fontSize: 13,
     color: colors.dangerInk,
+  },
+  forceSignOutButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: 2,
+  },
+  forceSignOutText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: colors.dangerInk,
+    textDecorationLine: 'underline',
   },
   primaryButton: {
     width: '100%',

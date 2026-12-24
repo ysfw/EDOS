@@ -104,6 +104,7 @@ export function LeafletMapView({
           userAgent={MAP_USER_AGENT}
           javaScriptEnabled
           domStorageEnabled
+          nestedScrollEnabled
           scrollEnabled={false}
           bounces={false}
           overScrollMode="never"
