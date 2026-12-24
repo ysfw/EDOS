@@ -33,7 +33,7 @@ Citizens report emergencies with GPS coordinates, a severity level from 1 to 5, 
 
 ## Demo
 
-https://github.com/user-attachments/assets/93ef9eae-348a-40cc-97ad-1c3628da6ce9
+https://github.com/user-attachments/assets/b1297848-d91a-4157-a411-1ed2a97e20a7
 
 ## Architecture and stack
 
