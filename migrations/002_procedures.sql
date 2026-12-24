@@ -226,7 +226,6 @@ DROP PROCEDURE IF EXISTS sp_dispatch_next //
 
 CREATE PROCEDURE sp_dispatch_next()
 BEGIN
-    DECLARE v_now           DATETIME(3);
     DECLARE v_cand_inc_id   BIGINT UNSIGNED;
     DECLARE v_incident_id   BIGINT UNSIGNED;
     DECLARE v_incident_loc  POINT;
@@ -273,7 +272,6 @@ BEGIN
                 LEAVE dispatch_block;
             END IF;
 
-            SET v_now         = CURRENT_TIMESTAMP(3);
             SET v_cand_inc_id = NULL;
             SET v_not_found   = 0;
 
@@ -281,8 +279,7 @@ BEGIN
               INTO v_cand_inc_id
               FROM incidents
              WHERE status = 'PENDING'
-             ORDER BY (severity * 10.0)
-                      + (TIMESTAMPDIFF(MICROSECOND, created_at, v_now) / 60000000.0) * 10.0 DESC,
+             ORDER BY priority_key ASC,
                       created_at ASC,
                       incident_id ASC
              LIMIT v_offset, 1;

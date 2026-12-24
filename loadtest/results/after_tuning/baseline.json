@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "timestamp_utc": "2026-12-23T22:48:50.909183+00:00",
-    "tier": "spike",
-    "tag": "before_v2",
+    "timestamp_utc": "2026-12-24T03:42:07.813981+00:00",
+    "tier": "baseline",
+    "tag": "after_tuning",
     "base_url": "http://192.168.1.7:8080",
     "external_operators": false,
     "reset_db": true,
@@ -10,32 +10,32 @@
   },
   "citizen": {
     "overall": {
-      "tier": "spike",
-      "dispatch_mode": "burst",
+      "tier": "baseline",
+      "dispatch_mode": "uniform",
       "target_incidents": 1000,
       "incidents_submitted": 1000,
       "incidents_succeeded": 1000,
       "incidents_failed": 0,
-      "min_incident_id": 74193,
-      "max_incident_id": 75192,
-      "actual_duration_s": 0.642,
-      "achieved_rps": 1556.56,
+      "min_incident_id": 92293,
+      "max_incident_id": 93292,
+      "actual_duration_s": 299.715,
+      "achieved_rps": 3.34,
       "total_requests": 1100,
-      "avg_ms": 148.9,
-      "p95_ms": 455.1,
-      "p99_ms": 567.12,
-      "create_incident_avg_ms": 141.03,
-      "create_incident_p95_ms": 467.88
+      "avg_ms": 31.38,
+      "p95_ms": 268.99,
+      "p99_ms": 353.6,
+      "create_incident_avg_ms": 6.41,
+      "create_incident_p95_ms": 8.28
     },
     "sample_errors": [],
     "endpoints": {
       "auth_login": {
         "count": 100,
-        "avg_ms": 227.57,
-        "p50_ms": 236.75,
-        "p95_ms": 395.01,
-        "p99_ms": 411.15,
-        "max_ms": 418.74,
+        "avg_ms": 281.0,
+        "p50_ms": 279.96,
+        "p95_ms": 373.47,
+        "p99_ms": 378.06,
+        "max_ms": 391.15,
         "statuses": {
           "200": 100
         },
@@ -43,11 +43,11 @@
       },
       "create_incident": {
         "count": 1000,
-        "avg_ms": 141.03,
-        "p50_ms": 108.44,
-        "p95_ms": 467.88,
-        "p99_ms": 567.48,
-        "max_ms": 608.1,
+        "avg_ms": 6.41,
+        "p50_ms": 5.98,
+        "p95_ms": 8.28,
+        "p99_ms": 11.03,
+        "max_ms": 94.01,
         "statuses": {
           "201": 1000
         },
@@ -57,84 +57,84 @@
   },
   "operator": {
     "overall": {
-      "total_requests": 51143,
-      "avg_ms": 107.05,
-      "p95_ms": 55.62,
-      "p99_ms": 5057.11,
+      "total_requests": 17862,
+      "avg_ms": 6.33,
+      "p95_ms": 8.52,
+      "p99_ms": 12.61,
       "assignments_received": 1000,
       "assignments_resolved": 1000,
-      "ws_connects": 1000,
+      "ws_connects": 100,
       "ws_reconnects": 0,
       "ws_superseded": 0
     },
     "endpoints": {
       "arrive": {
         "count": 1000,
-        "avg_ms": 4.69,
-        "p50_ms": 4.36,
-        "p95_ms": 6.35,
-        "p99_ms": 10.2,
-        "max_ms": 127.55,
+        "avg_ms": 5.22,
+        "p50_ms": 5.08,
+        "p95_ms": 7.13,
+        "p99_ms": 10.07,
+        "max_ms": 18.14,
         "statuses": {
           "200": 1000
         },
         "errors": 0
       },
       "auth_login": {
-        "count": 1000,
-        "avg_ms": 66.79,
-        "p50_ms": 65.44,
-        "p95_ms": 75.11,
-        "p99_ms": 81.51,
-        "max_ms": 89.79,
+        "count": 100,
+        "avg_ms": 89.19,
+        "p50_ms": 86.65,
+        "p95_ms": 106.38,
+        "p99_ms": 113.74,
+        "max_ms": 119.36,
         "statuses": {
-          "200": 1000
+          "200": 100
         },
         "errors": 0
       },
       "duty_off": {
-        "count": 1000,
-        "avg_ms": 4.23,
-        "p50_ms": 4.13,
-        "p95_ms": 5.58,
-        "p99_ms": 6.93,
-        "max_ms": 11.6,
+        "count": 100,
+        "avg_ms": 4.87,
+        "p50_ms": 4.48,
+        "p95_ms": 7.35,
+        "p99_ms": 12.05,
+        "max_ms": 13.23,
         "statuses": {
-          "200": 1000
+          "200": 100
         },
         "errors": 0
       },
       "duty_on": {
-        "count": 1000,
-        "avg_ms": 6.82,
-        "p50_ms": 4.17,
-        "p95_ms": 6.32,
-        "p99_ms": 103.24,
-        "max_ms": 238.57,
+        "count": 100,
+        "avg_ms": 4.55,
+        "p50_ms": 4.45,
+        "p95_ms": 5.93,
+        "p99_ms": 7.55,
+        "max_ms": 8.96,
         "statuses": {
-          "200": 1000
+          "200": 100
         },
         "errors": 0
       },
       "location_update": {
-        "count": 46143,
-        "avg_ms": 116.76,
-        "p50_ms": 4.82,
-        "p95_ms": 9.74,
-        "p99_ms": 5209.32,
-        "max_ms": 7264.5,
+        "count": 15562,
+        "avg_ms": 5.9,
+        "p50_ms": 5.71,
+        "p95_ms": 8.41,
+        "p99_ms": 11.0,
+        "max_ms": 39.96,
         "statuses": {
-          "200": 46143
+          "200": 15562
         },
         "errors": 0
       },
       "resolve": {
         "count": 1000,
-        "avg_ms": 5.09,
-        "p50_ms": 4.9,
-        "p95_ms": 7.31,
-        "p99_ms": 10.04,
-        "max_ms": 15.82,
+        "avg_ms": 6.16,
+        "p50_ms": 5.97,
+        "p95_ms": 8.43,
+        "p99_ms": 10.71,
+        "max_ms": 37.28,
         "statuses": {
           "200": 1000
         },
@@ -144,7 +144,7 @@
   },
   "drain": {
     "drained": true,
-    "drain_after_citizen_sec": 111.88,
+    "drain_after_citizen_sec": 107.33,
     "remaining": {
       "PENDING": 0,
       "ASSIGNED": 0,
@@ -154,17 +154,17 @@
       "windowMinutes": 60,
       "totalIncidents": 1000,
       "incidentsPerHour": 1000.0,
-      "avgResponseTimeSec": 10.53,
-      "minResponseTimeSec": 2.27,
-      "maxResponseTimeSec": 109.53,
-      "avgDispatchLatencySec": 5.32,
+      "avgResponseTimeSec": 10.88,
+      "minResponseTimeSec": 2.03,
+      "maxResponseTimeSec": 123.51,
+      "avgDispatchLatencySec": 0.0,
       "totalOperators": 1000,
-      "availableOperators": 1000,
+      "availableOperators": 100,
       "onMissionOperators": 0,
-      "offDutyOperators": 0,
+      "offDutyOperators": 900,
       "utilizationPct": 0.0
     },
-    "total_test_duration_sec": 113.7
+    "total_test_duration_sec": 408.41
   },
   "zero_double_assignment": {
     "violations": {

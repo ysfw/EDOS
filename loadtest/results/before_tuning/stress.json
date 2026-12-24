@@ -1,0 +1,180 @@
+{
+  "metadata": {
+    "timestamp_utc": "2026-12-24T05:41:51.922697+00:00",
+    "tier": "stress",
+    "tag": "before_tuning",
+    "base_url": "http://192.168.1.7:8080",
+    "external_operators": false,
+    "reset_db": true,
+    "verify_db": true
+  },
+  "citizen": {
+    "overall": {
+      "tier": "stress",
+      "dispatch_mode": "uniform",
+      "target_incidents": 5000,
+      "incidents_submitted": 5000,
+      "incidents_succeeded": 5000,
+      "incidents_failed": 0,
+      "min_incident_id": 102368,
+      "max_incident_id": 107367,
+      "actual_duration_s": 299.951,
+      "achieved_rps": 16.67,
+      "total_requests": 5100,
+      "avg_ms": 24.12,
+      "p95_ms": 25.7,
+      "p99_ms": 480.26,
+      "create_incident_avg_ms": 18.87,
+      "create_incident_p95_ms": 8.69
+    },
+    "sample_errors": [],
+    "endpoints": {
+      "auth_login": {
+        "count": 100,
+        "avg_ms": 287.02,
+        "p50_ms": 277.45,
+        "p95_ms": 445.07,
+        "p99_ms": 464.36,
+        "max_ms": 474.79,
+        "statuses": {
+          "200": 100
+        },
+        "errors": 0
+      },
+      "create_incident": {
+        "count": 5000,
+        "avg_ms": 18.87,
+        "p50_ms": 4.74,
+        "p95_ms": 8.69,
+        "p99_ms": 490.79,
+        "max_ms": 2608.03,
+        "statuses": {
+          "201": 5000
+        },
+        "errors": 0
+      }
+    }
+  },
+  "operator": {
+    "overall": {
+      "total_requests": 85636,
+      "avg_ms": 15.31,
+      "p95_ms": 8.4,
+      "p99_ms": 291.62,
+      "assignments_received": 5000,
+      "assignments_resolved": 5000,
+      "ws_connects": 500,
+      "ws_reconnects": 0,
+      "ws_superseded": 0
+    },
+    "endpoints": {
+      "arrive": {
+        "count": 5000,
+        "avg_ms": 8.72,
+        "p50_ms": 4.51,
+        "p95_ms": 6.99,
+        "p99_ms": 131.89,
+        "max_ms": 1409.69,
+        "statuses": {
+          "200": 5000
+        },
+        "errors": 0
+      },
+      "auth_login": {
+        "count": 500,
+        "avg_ms": 89.85,
+        "p50_ms": 88.93,
+        "p95_ms": 99.05,
+        "p99_ms": 106.45,
+        "max_ms": 133.25,
+        "statuses": {
+          "200": 500
+        },
+        "errors": 0
+      },
+      "duty_off": {
+        "count": 500,
+        "avg_ms": 3.98,
+        "p50_ms": 3.71,
+        "p95_ms": 5.35,
+        "p99_ms": 9.22,
+        "max_ms": 17.19,
+        "statuses": {
+          "200": 500
+        },
+        "errors": 0
+      },
+      "duty_on": {
+        "count": 500,
+        "avg_ms": 8.46,
+        "p50_ms": 4.61,
+        "p95_ms": 9.68,
+        "p99_ms": 123.72,
+        "max_ms": 194.77,
+        "statuses": {
+          "200": 500
+        },
+        "errors": 0
+      },
+      "location_update": {
+        "count": 74136,
+        "avg_ms": 15.36,
+        "p50_ms": 5.06,
+        "p95_ms": 8.11,
+        "p99_ms": 345.84,
+        "max_ms": 2862.61,
+        "statuses": {
+          "200": 74136
+        },
+        "errors": 0
+      },
+      "resolve": {
+        "count": 5000,
+        "avg_ms": 15.5,
+        "p50_ms": 5.0,
+        "p95_ms": 8.03,
+        "p99_ms": 396.89,
+        "max_ms": 2523.86,
+        "statuses": {
+          "200": 5000
+        },
+        "errors": 0
+      }
+    }
+  },
+  "drain": {
+    "drained": true,
+    "drain_after_citizen_sec": 89.02,
+    "remaining": {
+      "PENDING": 0,
+      "ASSIGNED": 0,
+      "ARRIVED": 0
+    },
+    "admin_stats": {
+      "windowMinutes": 60,
+      "totalIncidents": 5000,
+      "incidentsPerHour": 5000.0,
+      "avgResponseTimeSec": 6.6,
+      "minResponseTimeSec": 2.02,
+      "maxResponseTimeSec": 124.8,
+      "avgDispatchLatencySec": 0.04,
+      "totalOperators": 1000,
+      "availableOperators": 500,
+      "onMissionOperators": 0,
+      "offDutyOperators": 500,
+      "utilizationPct": 0.0
+    },
+    "total_test_duration_sec": 390.48
+  },
+  "zero_double_assignment": {
+    "violations": {
+      "duplicate_incident_assignments": 0,
+      "double_assigned_active_operators": 0,
+      "incident_status_mismatches": 0,
+      "operator_duty_status_mismatches": 0,
+      "overlapping_operator_assignments": 0
+    },
+    "total_violations": 0,
+    "passed": true
+  }
+}

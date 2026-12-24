@@ -103,14 +103,16 @@ class OperatorServiceTest {
     @Test
     void locationPublishesCurrentDutyStatus() throws SQLException {
         ResultSet row = dutyRow("ON_MISSION");
-        when(jdbc.queryForObject(contains("FROM operators"), org.mockito.ArgumentMatchers.<RowMapper<OperatorDutyResponse>>any(),
-                eq(12L))).thenAnswer(call -> call.<RowMapper<OperatorDutyResponse>>getArgument(1).mapRow(row, 0));
+        String sql = "CALL sp_update_operator_location(?, ?, ?)";
+        when(jdbc.queryForObject(eq(sql), org.mockito.ArgumentMatchers.<RowMapper<OperatorDutyResponse>>any(),
+                eq(12L), eq(31.2), eq(29.9)))
+                .thenAnswer(call -> call.<RowMapper<OperatorDutyResponse>>getArgument(1).mapRow(row, 0));
 
         assertThat(service.updateLocation(12L, LOCATION))
                 .isEqualTo(new OperatorDutyResponse(12L, "ON_MISSION", 31.2, 29.9, ASSIGNED));
         var order = inOrder(jdbc, publisher);
-        order.verify(jdbc).update(contains("INSERT INTO operator_current_locations"), eq(12L),
-                eq(29.9), eq(31.2), eq(29.9), eq(31.2));
+        order.verify(jdbc).queryForObject(eq(sql), org.mockito.ArgumentMatchers.<RowMapper<OperatorDutyResponse>>any(),
+                eq(12L), eq(31.2), eq(29.9));
         order.verify(publisher).publishOperatorLocation(12L, 31.2, 29.9, ASSIGNED, "ON_MISSION");
         verifyNoMoreInteractions(publisher, dispatch);
     }
