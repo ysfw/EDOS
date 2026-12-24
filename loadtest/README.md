@@ -50,3 +50,46 @@ BASE_URL=http://<SERVER_LAN_IP>:8080 TIER=stress OP_START=1 OP_END=250 docker co
 # Or run the citizen generator container:
 BASE_URL=http://<SERVER_LAN_IP>:8080 TIER=stress docker compose --profile citizen up --build citizen-sim
 ```
+
+## Full Benchmark Runner (`src/benchmark.py`)
+
+Runs the full Phase 2 benchmark lifecycle (optional `--warmup-run`, DB reset, pre-flight check, operator readiness wait, citizen load, backlog drain polling, operator shutdown, `verify_no_double_assignments.sql`, and JSON report export to `loadtest/results/<tag>/<tier>.json`):
+
+```bash
+# Single machine (local operators + local MySQL)
+python loadtest/src/benchmark.py --tier baseline --tag before_tuning --warmup-run
+
+# Multi-machine LAN (operators running externally on Machine 2 & Machine 3)
+python loadtest/src/benchmark.py --base-url http://<SERVER_LAN_IP>:8080 --tier stress --tag before_tuning --external-operators --db-host <SERVER_LAN_IP>
+```
+
+## Dispatch Query Tuning (`007_dispatch_priority_index.sql`)
+
+### Problem
+
+`sp_dispatch_next` calculated a priority for every `PENDING` incident and sorted them all to pick one:
+
+```
+priority = severity * 10 + minutes waiting * 10
+```
+
+### Change
+
+All incidents age at the same rate, so highest priority first is the same order as earliest `created_at - severity minutes` first. That value is now stored in a generated column, `priority_key`, with an index on `(status, priority_key, created_at)`. The procedure orders by it.
+
+Apply once, from the repository root, after migrations 001 to 003:
+
+```bash
+mysql -u root -p edos -e "source migrations/007_dispatch_priority_index.sql"
+```
+
+### Query result (`EXPLAIN ANALYZE`, 10,000 pending incidents, temporary test table)
+
+| | Before | After |
+|---|---|---|
+| Query time | 18.8 ms | 0.141 ms |
+| Rows read from the index | 10,000 | 1 |
+| Sort step | Yes | No |
+| Access method | Index lookup, then sort | Covering index lookup |
+
+The query is about 133 times faster in this test. This measures the incident selection query only, not the whole system: the load tests did not show a matching end-to-end improvement.

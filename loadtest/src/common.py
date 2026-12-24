@@ -61,7 +61,7 @@ class BaseMetrics:
         return overall_http, endpoints_summary
 
 
-async def http_json(
+async def _http_json_once(
     session: aiohttp.ClientSession,
     method: str,
     url: str,
@@ -98,6 +98,15 @@ async def http_json(
         metrics.record_error(endpoint_label)
         return 0, {"error": str(exc) or exc.__class__.__name__}, elapsed_ms
 
+    
+async def http_json(session, method, url, endpoint_label, metrics, **kwargs):
+    tries = 4 if endpoint_label in ("arrive", "resolve", "admin_incidents") else 1
+    for _ in range(tries):
+        result = await _http_json_once(session, method, url, endpoint_label, metrics, **kwargs)
+        if result[0] != 0:
+            break
+        await asyncio.sleep(2)
+    return result
 
 async def authenticate_account(
     *,
